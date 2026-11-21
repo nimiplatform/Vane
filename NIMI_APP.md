@@ -1,28 +1,37 @@
 # Vane
 
-Research questions across the web and your documents, follow source citations and return to saved conversations.
+Research questions across the web and your own documents, verify answers through clickable source citations, and revisit saved threads in your private Library. Adapted from the open-source [ItzCrazyKns/Vane](https://github.com/ItzCrazyKns/Vane) project (MIT license) for Nimi.
 
-## Start researching
+## What you can do
 
-1. Open Vane from Nimi Home. In **Settings → AI models**, choose a text model with tools and structured output support. Document indexing and ranking also require embeddings.
-2. For web searches, enter and test a SearxNG service address in **Settings → Search**. The service must allow JSON searches; Vane does not supply a default search server.
-3. Ask a question, select sources and research mode, or attach PDF, DOCX or plain-text documents. Each document may be up to 20 MiB, with at most 20 selected documents.
-4. Read the answer and open its citations to check the source material.
+- **Multi-source web research**: Query Web, Academic, and Social sources through your configured SearxNG server using Speed, Balanced, or Quality research modes.
+- **Document upload and retrieval**: Attach PDF, DOCX, or plain-text files (up to 20 MiB each, up to 20 selected documents), index them with your Nimi embedding model, and ask grounded questions.
+- **Inline citation verification**: Open web source cards and external links directly, or click numbered document citations to inspect the exact retrieved passage in place.
+- **Library and export**: Return to saved conversations in Library and export threads—with source links and uploaded-document passages—to Markdown or PDF.
+
+## Get started
+
+1. Open **Vane** from Nimi Home on your Windows or Apple Silicon Mac PC.
+2. Open **Settings → AI models** and choose a Nimi **text generation** configuration that supports tool calls and structured output. Document indexing and search ranking also require a **text embedding** model.
+3. For web research, open **Settings → Search**, enter a SearxNG service address that supports JSON queries, run **Test connection**, and save. Vane does not bundle a SearxNG server or supply a default public endpoint.
+4. On the home screen, choose your search sources and research mode, optionally attach documents, and submit a question.
 
 ## Use Web and Android with your PC workspace
 
-On your primary PC, open **Vane 0.1.10 or later** from Nimi Home and keep both apps running. The storefront offers **Open in browser** when the Web version is available. Sign in with the same Nimi account. On first use, confirm `https://vane.nimi.xyz` in Home, then open **Integrations → Vane PC research workspace** and allow the Web client to perform the research operations you want to use. The Android preview connects to the same PC workspace with its own source approval.
+- Keep **PC Vane 0.1.10 or later** running from Nimi Home on your primary PC; all AI calls, SearxNG queries, document indexing, and saved chats execute on that PC.
+- Open the hosted Web companion from **Open in browser** on the [Nimi App Storefront](https://nimi.ai/apps/vane) or directly at [vane.nimi.xyz](https://vane.nimi.xyz/), and sign in with the same Nimi account.
+- On first use, confirm `https://vane.nimi.xyz` in PC Home, then open **Integrations → Vane PC research workspace** to grant the research operations you want the browser to use.
+- Web can run searches, upload documents, inspect citations, stop active research, reopen saved Library chats, and export results. AI model selection and the SearxNG URL remain PC-only controls; no model keys or search credentials are copied into the browser. Research preferences are shared with the PC workspace, and granting library access exposes saved chats and retrieved document passages to that approved client.
+- Disconnecting or reloading the browser does not cancel or replay a submitted research request. Because the browser uses an in-memory Nimi session, a full reload asks you to sign in again; afterward, open the thread in Library to read the saved result.
+- The Android build is currently a local preview rather than a public release. It connects to the same running PC workspace with its own source confirmation, keeps selected files and draft questions across the system file picker, uses **Upload to PC** before submission, and saves exports through the system file dialog.
 
-Web and Android can search, upload documents, read citations, stop research, reopen saved chats and export answers. On Android, choose documents first, then use **Upload to PC** to index them before submitting your question. Your selection and current question are kept while the system file picker is open. The running PC App performs research using the selected Nimi models. Model controls and the search-service address stay in PC Vane’s Settings; no search credentials or model keys are copied into the browser. Research preferences are shared with that workspace. Granting library access exposes its existing chats and retrieved document passages to that approved App source.
+## Data handling and limitations
 
-Disconnecting or reloading the browser does not stop a submitted research task or submit it again. Because the browser uses an in-memory Nimi session, a full page reload asks you to sign in again; afterward, open the original chat in Library to read its saved result. Closing PC Vane interrupts unfinished research. Temporary uploads and large response transfers expire after 30 minutes or when PC Vane closes; they are separate from saved chats and successfully indexed documents. An uncertain upload is not automatically repeated.
+- **Where data goes**: Saved chats, uploaded documents, and search settings are stored in Nimi-managed App storage on your PC. Web search queries are sent to your configured SearxNG service. Prompts, tool inputs, and retrieved passages follow your selected Nimi Local or Cloud model route.
+- **Progress and interruption**: You can stop an active research run at any time. Leaving and reopening a chat while PC Vane stays running observes live progress without repeating tools. Closing PC Vane interrupts unfinished requests and does not resume them automatically on restart. Temporary uploads and large response transfers expire after 30 minutes or when PC Vane exits.
+- **Embedding model changes**: Changing the text generation model does not require re-uploading files. If you change the embedding model, remove old attachments and upload them again to rebuild their indexes.
+- **Known limits**: Search services may fail or return incomplete results, and citations exist to inspect evidence rather than guarantee factual accuracy. Markdown exports include uploaded file names and retrieved passages; PDF export is text-only, and rich-layout or non-Latin PDF rendering has not been verified. Read-aloud depends on OS or browser speech synthesis support. Unsaved drafts are not guaranteed across full restarts.
 
-Markdown exports include uploaded-document names and retrieved passages so citations remain understandable outside the App. PDF is a text export; rich-layout and non-Latin PDF rendering have not been verified in this preview. The Android test candidate packages the same research interface and uses the system browser to sign in. Exports use the system file-saving dialog, so no external sharing account is required. It still needs the running PC workspace and is not a public Android release. Read aloud depends on device speech support; otherwise use copy or export. Unsaved drafts are not promised across a full App restart.
+## Help and feedback
 
-## Progress and data
-
-You can stop research. Leaving and reopening a chat while the App is running can show its current progress. After the App exits, unfinished saved requests are shown as interrupted and are not automatically resumed.
-
-Search queries go to your configured search service. AI input follows the selected Nimi Local or Cloud route. If you change the embedding model, remove and upload attachments again to rebuild their indexes. Changing the text model alone does not require this.
-
-Search services may fail or return incomplete results. A citation is a way to inspect evidence, not a guarantee that the generated answer is correct. Report problems to the App provider with the affected source and error, excluding private documents.
+Report bugs or integration issues at [github.com/nimiplatform/Vane/issues](https://github.com/nimiplatform/Vane/issues) with the App version, failed action, Nimi Runtime status, and error message. Remove credentials, session tokens, private documents, and private search queries before sharing logs.

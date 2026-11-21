@@ -1,3 +1,10 @@
+# 0.1.11 — Bilingual storefront presentation and App Tools 0.16.0-rc.12
+
+Adds bilingual (`en` / `zh`) Nimi storefront metadata (`metadata.storefront` in `nimi.app.yaml`, root `NIMI_APP.md` and `NIMI_APP.zh.md`), category (`research-learning`), tags, highlights, and static 16:9 product screenshots (cover and gallery) captured from the running Vane workspace.
+
+- Updates `@nimiplatform/app-tools` to `0.16.0-rc.12` and syncs `.github/workflows/nimi-app-release.yml` to upload the deduplicated `<app_id>-<version>-storefront-media.zip` alongside native packages and `app-info.json` sidecars.
+- Keeps the existing SDK `0.24.0-rc.10`, Kit/native `0.24.0-rc.16`, Electron `45.4.1`, `vane.research.v1` PC provider, and permissions unchanged; hosted Web remains at `0.1.10`.
+
 # 0.1.10 — Scoped Web research workspace and Nimi 0.24 RC packages
 
 Adds the scoped `vane.research.v1` PC workspace Integration provider and static Web client (`public_slug: vane`, `build:web:release`), plus local Android preview support, using published npm pre-release packages (`@nimiplatform/sdk` 0.24.0-rc.10, `@nimiplatform/kit` and protected native carriers 0.24.0-rc.16, `@nimiplatform/app-tools` 0.16.0-rc.10, `@nimiplatform/nimi-coding` 0.7.0, Electron 45.4.1) with no local tarball overrides.
