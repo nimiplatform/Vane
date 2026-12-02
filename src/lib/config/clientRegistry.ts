@@ -7,3 +7,5 @@ export const getSystemInstructions = () => current.systemInstructions;
 export const getShowWeatherWidget = () => current.showWeatherWidget;
 export const getShowNewsWidget = () => current.showNewsWidget && Boolean(current.searxngURL);
 export const getMeasurementUnit = () => current.measurementUnit;
+
+export const hasSearchService = () => Boolean(current.searxngURL);

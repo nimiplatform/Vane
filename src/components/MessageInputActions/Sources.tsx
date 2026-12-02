@@ -1,3 +1,4 @@
+import { hasSearchService } from '@/lib/config/clientRegistry';
 import { useChat } from '@/lib/hooks/useChat';
 import {
   Popover,
@@ -57,6 +58,7 @@ const Sources = () => {
                   transition={{ duration: 0.1, ease: 'easeOut' }}
                   className="origin-top-right flex flex-col bg-light-primary dark:bg-dark-primary border rounded-lg border-light-200 dark:border-dark-200 w-full p-1 max-h-[200px] md:max-h-none overflow-y-auto shadow-lg"
                 >
+                  {!hasSearchService() && <p className="px-2 py-1 text-xs">For external sources, connect SearxNG in PC Vane settings. You can research uploaded documents here.</p>}
                   {sourcesList.map((source, i) => (
                     <div
                       key={i}
@@ -74,6 +76,7 @@ const Sources = () => {
                         <p className="text-xs">{source.name}</p>
                       </div>
                       <Switch
+                        disabled={!hasSearchService()}
                         aria-label={source.name}
                         checked={sources.includes(source.key)}
                         className="group relative flex h-4 w-7 shrink-0 cursor-pointer rounded-full bg-light-200 dark:bg-white/10 p-0.5 duration-200 ease-in-out focus:outline-none transition-colors disabled:opacity-60 disabled:cursor-not-allowed data-[checked]:bg-sky-500 dark:data-[checked]:bg-sky-500"

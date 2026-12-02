@@ -15,12 +15,13 @@ function KitTheme({ children }: { children: React.ReactNode }) {
 }
 
 const ThemeProviderComponent = ({
-  children,
+  children, followSystem = false,
 }: {
   children: React.ReactNode;
+  followSystem?: boolean;
 }) => {
   return (
-    <ThemeProvider attribute="class" enableSystem={false} defaultTheme="dark">
+    <ThemeProvider attribute="class" enableSystem={followSystem} defaultTheme={followSystem ? 'system' : 'dark'}>
       <KitTheme>{children}</KitTheme>
     </ThemeProvider>
   );

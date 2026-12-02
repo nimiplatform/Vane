@@ -5,12 +5,14 @@ import { useEffect, useRef, useState } from 'react';
 import TextareaAutosize from 'react-textarea-autosize';
 import AttachSmall from './MessageInputActions/AttachSmall';
 import { useChat } from '@/lib/hooks/useChat';
+import { useRemoteScope } from '@/nimi/client-context';
 import { useDocumentComposerDraft } from '@/nimi/document-selection';
 
 const MessageInput = () => {
   const { loading, uploadingFiles, sendMessage, cancel } = useChat();
 
   const [copilotEnabled, setCopilotEnabled] = useState(false);
+  const disconnected = useRemoteScope() === null;
   const [message, setMessage] = useDocumentComposerDraft('follow-up');
   const [textareaRows, setTextareaRows] = useState(1);
   const [mode, setMode] = useState<'multi' | 'single'>('single');
@@ -51,7 +53,7 @@ const MessageInput = () => {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (loading || uploadingFiles) return;
+        if (disconnected || loading || uploadingFiles) return;
         sendMessage(message);
         setMessage('');
       }}
@@ -93,7 +95,7 @@ const MessageInput = () => {
       {mode === 'single' && (
         <button
           aria-label="Send follow-up"
-          disabled={message.trim().length === 0 || loading || uploadingFiles}
+          disabled={disconnected || message.trim().length === 0 || loading || uploadingFiles}
           className="bg-[#24A0ED] text-white disabled:text-black/50 dark:disabled:text-white/50 hover:bg-opacity-85 transition duration-100 disabled:bg-[#e0e0dc79] dark:disabled:bg-[#ececec21] rounded-full p-2"
         >
           <ArrowUp className="bg-background" size={17} />
@@ -104,7 +106,7 @@ const MessageInput = () => {
           <AttachSmall />
           <button
             aria-label="Send follow-up"
-            disabled={message.trim().length === 0 || loading || uploadingFiles}
+            disabled={disconnected || message.trim().length === 0 || loading || uploadingFiles}
             className="bg-[#24A0ED] text-white disabled:text-black/50 dark:disabled:text-white/50 hover:bg-opacity-85 transition duration-100 disabled:bg-[#e0e0dc79] dark:disabled:bg-[#ececec21] rounded-full p-2"
           >
             <ArrowUp className="bg-background" size={17} />

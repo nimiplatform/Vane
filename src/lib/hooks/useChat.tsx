@@ -10,6 +10,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { applyPatch } from 'rfc6902';
+import { hasSearchService } from '@/lib/config/clientRegistry';
 import { useVane } from '@/nimi/client-context';
 import type {
   ResearchMessage as Message,
@@ -84,7 +85,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [files, setFiles] = useState<File[]>([]);
   const [fileIds, setFileIds] = useState<string[]>([]);
   const [uploadingFiles, setUploadingFiles] = useState(false);
-  const [sources, setSources] = useState<string[]>(['web']);
+  const [sources, setSources] = useState<string[]>(() => hasSearchService() ? ['web'] : []);
   const [optimizationMode, setOptimizationMode] = useState('speed');
   const [loading, setLoading] = useState(false);
   const [isMessagesLoaded, setIsMessagesLoaded] = useState(false);
@@ -92,6 +93,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [errorMessage, setErrorMessage] = useState('');
   const [researchEnded, setResearchEnded] = useState(false);
   const [messageAppeared, setMessageAppeared] = useState(false);
+  const loadedClient = useRef(vane);
   const observer = useRef<(() => void) | null>(null);
   const view = useRef(0);
   const starting = useRef(false);
@@ -244,13 +246,19 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const routeId = /^\/c\/([A-Za-z0-9-]+)$/.exec(location.pathname)?.[1];
-    if (routeId === chatIdRef.current && isMessagesLoaded) return;
+    const clientChanged = vane !== loadedClient.current;
+    loadedClient.current = vane;
+    if (clientChanged && !routeId) return;
+    const sameChat = routeId === chatIdRef.current && isMessagesLoaded;
+    if (sameChat && !clientChanged) return;
     const generation = ++view.current;
     observer.current?.();
     observer.current = null;
-    setMessages([]);
-    setFiles([]);
-    setFileIds([]);
+    if (!sameChat) {
+      setMessages([]);
+      setFiles([]);
+      setFileIds([]);
+    }
     setLoading(false);
     starting.current = false;
     setNotFound(false);
@@ -266,7 +274,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     }
     chatIdRef.current = routeId;
     setChatId(routeId);
-    setIsMessagesLoaded(false);
+    if (!sameChat) setIsMessagesLoaded(false);
     void vane.chats
       .get(routeId)
       .then(async (saved) => {
@@ -301,7 +309,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         if (generation === view.current) setIsMessagesLoaded(true);
       });
-  }, [location.pathname]);
+  }, [location.pathname, vane]);
   useEffect(
     () => () => {
       view.current++;

@@ -159,17 +159,17 @@ export async function createRemoteVane(
       stopped = true;
     };
   }
-  const pcModels = async (): Promise<never> => {
-    throw new Error(
-      'Configure the research models in PC Vane → Settings → AI models.',
-    );
-  };
   return {
     kind: 'web',
     scopeKey: scope.viewKey,
     workspaceKey: targetRef,
+    permittedOperations: rows[0]!.permittedOperations,
     ready: async () => targetRef,
-    aiConfig: { get: pcModels, overwrite: pcModels, listOptions: pcModels },
+    aiConfig: {
+      get: () => scope.client.aiConfig.get(),
+      overwrite: (input) => scope.client.aiConfig.overwrite(input),
+      listOptions: (input) => scope.client.aiConfig.listOptions(input),
+    },
     settings: {
       get: () => call('settings.get', {}),
       save: (settings) => {

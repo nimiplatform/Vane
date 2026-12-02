@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ModelConfigAIConfigSurface } from '@nimiplatform/kit/features/model-config';
+import { AppModelConfigSurface, ModelConfigAIConfigSurface } from '@nimiplatform/kit/features/model-config';
 import type { NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
-import { useVane } from './client-context';
+import { useVane, useRemoteScope } from './client-context';
 import { APP_ID } from './constants';
 import { defaultSettings, type VaneSettings } from './contracts';
 import { setClientSettings } from '../lib/config/clientRegistry';
@@ -11,6 +11,7 @@ const field =
   'w-full rounded-lg border border-light-200 dark:border-dark-200 bg-light-primary dark:bg-dark-primary px-3 py-2 text-sm';
 export default function SettingsPage() {
   const vane = useVane();
+  const scope = useRemoteScope();
   const [params] = useSearchParams();
   const [section, setSection] = useState(params.get('section') ?? 'search');
   const [settings, setSettings] = useState<VaneSettings>(defaultSettings);
@@ -96,7 +97,10 @@ export default function SettingsPage() {
               Choose a text model that supports strict JSON Schema responses.
             </p>
           )}
-          {vane.kind === 'web' ? <p className="rounded-lg border border-light-200 dark:border-dark-200 p-4 text-sm">Research runs in your PC Vane workspace. Open PC Vane → Settings → AI models to review or change the text and embedding models. This browser does not copy model credentials or change the PC’s AI configuration.</p> : <ModelConfigAIConfigSurface
+          {vane.kind === 'web' ? (scope ? <AppModelConfigSurface
+            scope={scope} appId={APP_ID} capabilityContracts={['text.generate', 'text.embed']}
+            language={navigator.language.startsWith('zh') ? 'zh' : 'en'}
+          /> : <p>{scope === undefined ? 'Open PC Vane to configure research models.' : 'Reconnect to view or change your research models.'}</p>) : <ModelConfigAIConfigSurface
             context={{ owner: 'app-ai-config', appId: APP_ID }}
             capabilityContracts={['text.generate', 'text.embed']}
             capabilities={ai?.config?.capabilities ?? (ai ? null : undefined)}

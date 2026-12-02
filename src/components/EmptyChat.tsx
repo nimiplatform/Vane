@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Settings } from 'lucide-react';
 import EmptyChatMessageInput from './EmptyChatMessageInput';
-import { File } from './ChatWindow';
+import { useVane } from '@/nimi/client-context';
 import { Link } from 'react-router-dom';
 import WeatherWidget from './WeatherWidget';
 import NewsArticleWidget from './NewsArticleWidget';
@@ -14,6 +14,7 @@ import {
 } from '@/lib/config/clientRegistry';
 
 const EmptyChat = () => {
+  const { permittedOperations } = useVane();
   const [showWeather, setShowWeather] = useState(() =>
     typeof window !== 'undefined' ? getShowWeatherWidget() : true,
   );
@@ -55,12 +56,12 @@ const EmptyChat = () => {
         </div>
         {(showWeather || showNews) && (
           <div className="flex flex-col w-full gap-4 mt-2 sm:flex-row sm:justify-center">
-            {showWeather && (
+            {showWeather && (permittedOperations?.includes('weather') ?? true) && (
               <div className="flex-1 w-full">
                 <WeatherWidget />
               </div>
             )}
-            {showNews && (
+            {showNews && (permittedOperations?.includes('discover') ?? true) && (
               <div className="flex-1 w-full">
                 <NewsArticleWidget />
               </div>

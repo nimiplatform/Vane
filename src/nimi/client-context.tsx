@@ -1,10 +1,14 @@
 import { createContext, useContext, type ReactNode } from 'react';
+import type { NimiAppScope } from '@nimiplatform/kit/auth/app';
 import type { vane } from './client';
 export type VaneClient = typeof vane & {
   kind: 'desktop' | 'web';
   readonly scopeKey?: string;
   readonly workspaceKey?: string;
+  readonly permittedOperations?: readonly string[];
 };
+export const VaneRemoteScope = createContext<NimiAppScope | null | undefined>(undefined);
+export function useRemoteScope() { return useContext(VaneRemoteScope); }
 const context = createContext<VaneClient | null>(null);
 export function VaneClientProvider({
   client,
