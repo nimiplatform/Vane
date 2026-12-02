@@ -4,7 +4,7 @@ version: 0.1.11
 profile: standalone
 npm_package_name: vane
 cargo_package_name: vane-shell
-tauri_identifier: ai.nimi.apps.nimiplatform.vane
+native_bundle_identifier: ai.nimi.apps.nimiplatform.vane
 package_author: ItzCrazyKns
 submission_role: developer-submitted-input
 capability_contract_refs:

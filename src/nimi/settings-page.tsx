@@ -20,6 +20,9 @@ export default function SettingsPage() {
   const [ai, setAI] = useState<NimiAIConfigSnapshot>();
   const [aiError, setAIError] = useState<string | null>(null);
   const [aiLoading, setAILoading] = useState(false);
+  const textSelection = ai?.effectiveSelections.find(
+    (selection) => selection.capabilityContract === 'text.generate',
+  );
   const refreshAI = async () => {
     setAILoading(true);
     setAIError(null);
@@ -87,6 +90,12 @@ export default function SettingsPage() {
             embeddings. Choose a text configuration with tools and structured
             output enabled in Nimi.
           </p>
+          {textSelection?.structuredOutput?.strictJsonSchemaSync === false && (
+            <p role="status" className="text-sm">
+              The selected text model cannot generate Vane’s structured research plan.
+              Choose a text model that supports strict JSON Schema responses.
+            </p>
+          )}
           {vane.kind === 'web' ? <p className="rounded-lg border border-light-200 dark:border-dark-200 p-4 text-sm">Research runs in your PC Vane workspace. Open PC Vane → Settings → AI models to review or change the text and embedding models. This browser does not copy model credentials or change the PC’s AI configuration.</p> : <ModelConfigAIConfigSurface
             context={{ owner: 'app-ai-config', appId: APP_ID }}
             capabilityContracts={['text.generate', 'text.embed']}

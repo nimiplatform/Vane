@@ -58,6 +58,8 @@ const messageText = (message: ResearchMessage) =>
 function researchErrorMessage(error: unknown): string {
   const reasonCode = (error as { reasonCode?: unknown } | null)?.reasonCode;
   switch (reasonCode) {
+    case 'ai-text-behavior-unsupported':
+      return 'The selected model cannot complete this research step. In Settings → AI models, choose a text model that supports strict JSON Schema responses and tool calls.';
     case 'ai-model-not-found':
       return 'The selected model is unavailable for this Nimi connection. Choose an available model in Settings → AI models and try again.';
     case 'runtime-service-unavailable':
