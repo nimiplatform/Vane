@@ -59,8 +59,7 @@ metadata:
     secondary_genres: []
     tag_ids:
       - research
-      - documents
-      - search
+      - text
     brand:
       accent_color: "#17626b"
       surface_tone: dark
