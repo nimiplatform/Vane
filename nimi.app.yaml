@@ -47,90 +47,115 @@ storage_policy:
   kind: nimi-mediated-default
 metadata:
   summary: AI research engine for searching the web and your documents through Nimi-managed models, with clickable source citations, saved chat libraries, and remote browser access.
-  icon: public/icon.png
+  icon: assets/storefront/icon.png
   release_notes: RELEASE_NOTES.md
   author: ItzCrazyKns and Vane contributors; Nimi adaptation contributors
   homepage_url: https://github.com/nimiplatform/Vane
   support_url: https://github.com/nimiplatform/Vane/issues
   storefront:
-    category: research-learning
+    schema_version: 2
     default_locale: en
+    primary_genre: research-learning
+    secondary_genres: []
+    tag_ids:
+      - research
+      - documents
+      - search
+    brand:
+      accent_color: "#17626b"
+      surface_tone: dark
     locales:
       en:
-        tags:
-          - AI Search
-          - Document Q&A
-          - Source Citations
-          - SearxNG
-          - Local-First
+        display_name: Vane
+        tagline: Follow an answer back to its source
+        summary: Ask questions about your files and inspect the passages behind each answer. Add your PC search service to include external sources.
         highlights:
-          - title: Multi-Source Web & Document Research
-            description: Combine Web, Academic, and Social search via your SearxNG service with uploaded PDF, DOCX, and text files in Speed, Balanced, or Quality modes.
-          - title: Clickable Citations & Passage Inspector
-            description: Verify claims by opening linked web sources or clicking numbered document citations to inspect the exact retrieved passage in place.
-          - title: Nimi-Managed Models & Private Library
-            description: Choose on-device or cloud text and embedding models in Nimi while keeping chats, uploads, and search settings in Nimi managed storage.
-          - title: PC Workspace & Browser Companion
-            description: Export threads with citations to Markdown or PDF, and connect from the hosted Web app while AI execution and search stay on your PC.
+          - id: documents
+            showcase_id: cited-answer
+            title: Work with your own documents
+            description: Upload PDF, Word or text files and send a question to your PC research workspace.
+          - id: citations
+            showcase_id: source-passage
+            title: Check the evidence
+            description: Select a numbered citation to read the passage used in an answer.
+          - id: library
+            showcase_id: saved-library
+            title: Return to your research
+            description: Reopen a saved conversation from the web or your PC, ask a follow-up or export it.
       zh:
         display_name: Vane
-        summary: 基于 Nimi 托管模型的 AI 搜索引擎与文档研究助手，支持多源联网检索、文档问答、可点击引用溯源、本地研究库及网页端协同。
-        introduction: NIMI_APP.zh.md
-        tags:
-          - AI 搜索
-          - 文档问答
-          - 引用溯源
-          - SearxNG
-          - 本地优先
+        tagline: 把答案查回原文
+        summary: 上传文档、提出问题，并用引文核对回答。连接 PC 上的搜索服务后，还可以结合外部网页开展研究。
         highlights:
-          - title: 多源联网搜索与文档联合研究
-            description: 通过自配 SearxNG 检索网页、学术与社区来源，并结合 PDF、DOCX 与纯文本文档按极速、均衡或深度模式开展研究。
-          - title: 可点击引用与原文段落核验
-            description: 回答附带来源卡片与编号引用，网页出处可直接跳转核对，文档引用可当场展开命中的原始段落。
-          - title: Nimi 统一托管模型与私有研究库
-            description: 在 Nimi 中灵活选用本机或云端文本与向量模型，历史研究、上传文档与搜索设置均由 Nimi 托管存储管理。
-          - title: PC 主工作区与网页端协同
-            description: 支持将研究对话与引文导出为 Markdown 或 PDF；保持 PC 端运行即可通过官方网页端远程发起研究与回看历史。
+          - id: documents
+            showcase_id: cited-answer
+            title: 研究自己的资料
+            description: 上传 PDF、Word 或文本，将问题与资料一起交给 PC 上的研究助手。
+          - id: citations
+            showcase_id: source-passage
+            title: 逐条核对引用
+            description: 打开编号引用，直接阅读回答引用的文档段落。
+          - id: library
+            showcase_id: saved-library
+            title: 回到之前的研究
+            description: 从网页或 PC 的研究库打开已保存的对话，继续提问或导出。
     media:
-      cover:
-        path: assets/storefront/cover.webp
-      gallery:
-        - id: cited-research
-          kind: image
-          path: assets/storefront/cover.webp
+      capsule_wide:
+        default: assets/storefront/capsule.webp
+        alt:
+          en: Vane wordmark next to an illustrated source card.
+          zh: Vane 字标和来源摘录卡。
+      hero_banner:
+        default: assets/storefront/hero.webp
+        alt:
+          en: Vane beside an illustrated Juniper reading room field note.
+          zh: Vane 字标与杜松站阅读室的虚构交接手记。
+        focal_point:
+          x: 0.53
+          y: 0.49
+      showcase:
+        - id: cited-answer
+          kind: poster
+          target_carrier: hosted-web
+          is_fictional_sample: true
+          title:
+            en: Research a field note
+            zh: 向交接记录提问
           caption:
-            en: "Cited research answer: source cards, research progress steps, structured findings, numbered inline citations, and export controls"
-            zh: "带引用的研究结果：来源卡片、研究步骤记录、结构化要点、内联编号引用及导出入口"
-        - id: document-citation
-          kind: image
-          path: assets/storefront/02-document-citation.webp
+            en: A question about a reading room leads to an answer with a numbered source.
+            zh: 阅读室用什么信号开门？从文档找到答案，再用编号引用核查。
+          default: assets/storefront/poster-research.webp
+          alt:
+            en: Vane answers a question about a fictional reading room and cites the Juniper field note.
+            zh: Vane 根据虚构的杜松站交接记录回答阅读室的开放时间与信号，答案附编号引用。
+        - id: source-passage
+          kind: poster
+          target_carrier: hosted-web
+          is_fictional_sample: true
+          title:
+            en: Inspect the original passage
+            zh: 打开引用，核对原句
           caption:
-            en: "Document Q&A with passage inspector: click any numbered file citation to verify the exact retrieved passage from uploaded files"
-            zh: "文档问答与段落核验：点击回答中的文档编号引用，直接弹出查看命中的原始文档片段"
-        - id: research-home
-          kind: image
-          path: assets/storefront/03-research-home.webp
+            en: Open the citation to see where the copper kite and the 16:15 opening time appear.
+            zh: 点开引文，可以看到铜色风筝和 16:15 开放时间的出处。
+          default: assets/storefront/poster-citation.webp
+          alt:
+            en: The source panel displays the fictional note with the original opening time and signal.
+            zh: 来源窗口展示虚构记录的原文，包括开放时间和风筝信号。
+        - id: saved-library
+          kind: poster
+          target_carrier: hosted-web
+          is_fictional_sample: true
+          title:
+            en: Reopen a saved study
+            zh: 从研究库接着读
           caption:
-            en: "Research workspace home: pick Web, Academic, or Social sources, switch Speed/Balanced/Quality modes, and attach local files"
-            zh: "研究主页：按需勾选网页、学术与社区来源，切换极速/均衡/深度研究模式并附加本地文档"
-        - id: research-library
-          kind: image
-          path: assets/storefront/04-library.webp
-          caption:
-            en: "Saved research library: revisit past web and document conversations with source and attachment badges"
-            zh: "私有研究库：按时间回看已保存的联网与文档研究记录，清晰标注检索来源与附件数量"
-        - id: nimi-models
-          kind: image
-          path: assets/storefront/05-settings-models.webp
-          caption:
-            en: "Nimi-managed AI settings: configure on-device or cloud text generation and embedding models without managing raw API keys"
-            zh: "Nimi 托管模型配置：在应用内统一指定本机或云端文本生成与向量模型，无需手动管理密钥"
-        - id: search-service
-          kind: image
-          path: assets/storefront/06-settings-search.webp
-          caption:
-            en: "SearxNG search configuration: set your JSON-enabled SearxNG endpoint and verify connectivity directly inside Settings"
-            zh: "SearxNG 搜索配置：在设置中填写支持 JSON 查询的 SearxNG 服务地址并一键测试连通性"
+            en: The saved thread keeps the question, attachment and cited answer together.
+            zh: 研究库保存问题、附件和带引文的回答，便于稍后继续查阅。
+          default: assets/storefront/poster-library.webp
+          alt:
+            en: Vane Library in dark mode lists the fictional Juniper question and its uploaded file.
+            zh: 深色主题的研究库中列出虚构的杜松站问题及对应附件。
 local_development:
   mobile:
     command: pnpm run dev:android
