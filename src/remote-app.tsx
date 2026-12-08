@@ -1,13 +1,10 @@
 import { useEffect, useState, type SyntheticEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from 'sonner';
-import {
-  NimiAppSessionProvider, NimiAppAccessGate, NimiConnectionTrigger,
-  useNimiAppSession, type NimiAppScope, type NimiAppSession,
-} from '@nimiplatform/kit/auth/app';
-import { TooltipProvider } from '@nimiplatform/kit/ui';
+import type { NimiAppScope } from '@nimiplatform/app-shell';
 import { VaneClientProvider, VaneRemoteScope, type VaneClient } from './nimi/client-context';
 import { createRemoteVane } from './nimi/remote-client';
+import { NimiShellProvider, useNimiShell } from './nimi/shell-context';
 import { setClientSettings } from './lib/config/clientRegistry';
 import ThemeProvider from './components/theme/Provider';
 import { Workspace } from './workspace';
@@ -17,11 +14,6 @@ import './remote.css';
 
 const language = navigator.language.startsWith('zh') ? 'zh' : 'en';
 const zh = language === 'zh';
-const webApp = {
-  iconUrl: '/icon.png',
-  description: zh ? '查阅文档、研究问题，并通过引文核对原文。' : 'Research questions and check cited passages against your documents.',
-  introductionUrl: 'https://nimi.ai/apps/vane',
-};
 
 function ConnectedWorkspace({ scope, mobile = false }: { scope: NimiAppScope | null; mobile?: boolean }) {
   const [connection, setConnection] = useState<{ scope: NimiAppScope; client: VaneClient }>();
@@ -53,54 +45,74 @@ function ConnectedWorkspace({ scope, mobile = false }: { scope: NimiAppScope | n
       event.stopPropagation();
     }
   };
-  return <>
-    <header className="vane-account">
-      <strong>Vane</strong>
-      <span>{zh ? '研究工作区' : 'Research workspace'}</span>
-      <NimiConnectionTrigger language={language} variant="pill" />
-    </header>
-    {error && <section className="vane-connect" role="status">
-      <h1>{zh ? '连接 PC 上的 Vane' : 'Connect PC Vane'}</h1><p>{error}</p>
-      <button disabled={!scope} onClick={() => setAttempt(value => value + 1)}>
-        {zh ? '重新检查 PC 工作区' : 'Check PC workspace'}
-      </button>
-    </section>}
-    {!connection && !error && <p className="vane-connect" role="status">{zh ? '正在打开 PC 研究库…' : 'Opening your PC research library…'}</p>}
-    {connection && <VaneRemoteScope.Provider value={mobile ? undefined : ready ? scope : null}>
-      {!ready && <p className="vane-note" role="status">{zh ? '连接恢复前可以继续编辑草稿。' : 'You can keep editing your draft while the connection recovers.'}</p>}
-      <div onClickCapture={preventDisconnectedAction}>
-        <VaneClientProvider client={connection.client}>
-          <Workspace key={connection.client.workspaceKey} />
-        </VaneClientProvider>
-      </div>
-    </VaneRemoteScope.Provider>}
-  </>;
+  return (
+    <>
+      <header className="vane-account">
+        <strong>Vane</strong>
+        <span>{zh ? '研究工作区' : 'Research workspace'}</span>
+        <nimi-status-pill variant="pill" align="end" />
+      </header>
+      {error && (
+        <section className="vane-connect" role="status">
+          <h1>{zh ? '连接 PC 上的 Vane' : 'Connect PC Vane'}</h1>
+          <p>{error}</p>
+          <button disabled={!scope} onClick={() => setAttempt((value) => value + 1)}>
+            {zh ? '重新检查 PC 工作区' : 'Check PC workspace'}
+          </button>
+        </section>
+      )}
+      {!connection && !error && (
+        <p className="vane-connect" role="status">
+          {zh ? '正在打开 PC 研究库…' : 'Opening your PC research library…'}
+        </p>
+      )}
+      {connection && (
+        <VaneRemoteScope.Provider value={mobile ? undefined : ready ? scope : null}>
+          {!ready && (
+            <p className="vane-note" role="status">
+              {zh ? '连接恢复前可以继续编辑草稿。' : 'You can keep editing your draft while the connection recovers.'}
+            </p>
+          )}
+          <div onClickCapture={preventDisconnectedAction}>
+            <VaneClientProvider client={connection.client}>
+              <Workspace key={connection.client.workspaceKey} />
+            </VaneClientProvider>
+          </div>
+        </VaneRemoteScope.Provider>
+      )}
+    </>
+  );
 }
 
 function Content({ mobile }: { mobile: boolean }) {
-  const { snapshot } = useNimiAppSession();
-  if (!mobile) return <NimiAppAccessGate title="Vane" language={language} retainWebView webApp={webApp} externalAccountControl>
-    {view => <ConnectedWorkspace key={view.viewKey} scope={view.scope} />}
-  </NimiAppAccessGate>;
-  const gate = <NimiAppAccessGate title="Vane" language={language} externalAccountControl>
-    {scope => <ConnectedWorkspace key={scope.viewKey} scope={scope} mobile />}
-  </NimiAppAccessGate>;
-  return snapshot.identity.status === 'signed-in'
-    ? <DocumentSelectionProvider key={snapshot.identity.viewKey} signal={snapshot.identity.signal}>{gate}</DocumentSelectionProvider>
-    : gate;
+  const { snapshot } = useNimiShell();
+  if (snapshot.identity.status !== 'signed-in') return null;
+  if (!mobile) {
+    if (!snapshot.webView) return null;
+    return <ConnectedWorkspace key={snapshot.webView.viewKey} scope={snapshot.webView.scope} />;
+  }
+  return (
+    <DocumentSelectionProvider key={snapshot.identity.viewKey} signal={snapshot.identity.signal}>
+      {snapshot.runtime.status === 'connected' ? (
+        <ConnectedWorkspace key={snapshot.runtime.scope.viewKey} scope={snapshot.runtime.scope} mobile />
+      ) : null}
+    </DocumentSelectionProvider>
+  );
 }
 
-export function mountRemoteVane(session: NimiAppSession, mobile = false) {
+export function mountRemoteVane(mobile = false, onDispose?: () => void) {
   document.body.classList.add('vane-remote');
   const root = createRoot(document.getElementById('root')!);
-  root.render(<main className="vane-connect" role="status"><h1>Vane</h1><p>{zh ? '正在检查连接…' : 'Checking your connection…'}</p></main>);
-  let disposed = false;
-  void session.start().then(() => {
-    if (!disposed) root.render(
-      <ThemeProvider followSystem={!mobile}><TooltipProvider><NimiAppSessionProvider session={session}>
-        <Content mobile={mobile} /><Toaster />
-      </NimiAppSessionProvider></TooltipProvider></ThemeProvider>,
-    );
-  });
-  return () => { disposed = true; root.unmount(); session.dispose(); };
+  root.render(
+    <ThemeProvider followSystem={!mobile}>
+      <NimiShellProvider>
+        <Content mobile={mobile} />
+        <Toaster />
+      </NimiShellProvider>
+    </ThemeProvider>,
+  );
+  return () => {
+    root.unmount();
+    onDispose?.();
+  };
 }

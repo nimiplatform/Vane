@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AppModelConfigSurface, ModelConfigAIConfigSurface } from '@nimiplatform/kit/features/model-config';
 import type { NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
 import { useVane, useRemoteScope } from './client-context';
-import { APP_ID } from './constants';
+import { useNimiShell } from './shell-context';
 import { defaultSettings, type VaneSettings } from './contracts';
 import { setClientSettings } from '../lib/config/clientRegistry';
 
 const field =
   'w-full rounded-lg border border-light-200 dark:border-dark-200 bg-light-primary dark:bg-dark-primary px-3 py-2 text-sm';
+
 export default function SettingsPage() {
   const vane = useVane();
   const scope = useRemoteScope();
+  const { slotVersion } = useNimiShell();
   const [params] = useSearchParams();
   const [section, setSection] = useState(params.get('section') ?? 'search');
   const [settings, setSettings] = useState<VaneSettings>(defaultSettings);
@@ -19,22 +20,10 @@ export default function SettingsPage() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [ai, setAI] = useState<NimiAIConfigSnapshot>();
-  const [aiError, setAIError] = useState<string | null>(null);
-  const [aiLoading, setAILoading] = useState(false);
   const textSelection = ai?.effectiveSelections.find(
     (selection) => selection.capabilityContract === 'text.generate',
   );
-  const refreshAI = async () => {
-    setAILoading(true);
-    setAIError(null);
-    try {
-      setAI(await vane.aiConfig.get());
-    } catch (error) {
-      setAIError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setAILoading(false);
-    }
-  };
+
   useEffect(() => {
     void vane.settings
       .get()
@@ -44,8 +33,31 @@ export default function SettingsPage() {
       })
       .catch((error) => setMessage(error.message))
       .finally(() => setLoading(false));
-    if (vane.kind === 'desktop') void refreshAI();
-  }, []);
+  }, [vane]);
+
+  useEffect(() => {
+    let active = true;
+    const readConfig = vane.kind === 'desktop'
+      ? () => vane.aiConfig.get()
+      : scope
+        ? () => scope.client.aiConfig.get()
+        : null;
+    if (!readConfig) {
+      setAI(undefined);
+      return;
+    }
+    void readConfig()
+      .then((snapshot) => {
+        if (active) setAI(snapshot);
+      })
+      .catch(() => {
+        if (active) setAI(undefined);
+      });
+    return () => {
+      active = false;
+    };
+  }, [vane, scope, slotVersion]);
+
   const save = async () => {
     setBusy(true);
     setMessage('');
@@ -60,6 +72,7 @@ export default function SettingsPage() {
       setBusy(false);
     }
   };
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 text-black/80 dark:text-white/80">
       <h1 className="text-2xl font-semibold">Settings</h1>
@@ -85,94 +98,116 @@ export default function SettingsPage() {
         ))}
       </div>
       {section === 'ai' ? (
-        <>
-          <p className="mb-4 text-sm">
+        <div className="space-y-4">
+          <p className="text-sm">
             Vane uses Nimi for text, tool calls, structured replies and document
             embeddings. Choose a text configuration with tools and structured
             output enabled in Nimi.
           </p>
-          {textSelection?.structuredOutput?.strictJsonSchemaSync === false && (
-            <p role="status" className="text-sm">
+          {textSelection?.capabilityProfile?.detail?.oneofKind === 'text'
+            && textSelection.capabilityProfile.detail.text.structuredOutput?.strictJsonSchemaSync === false && (
+            <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
               The selected text model cannot generate Vane’s structured research plan.
               Choose a text model that supports strict JSON Schema responses.
             </p>
           )}
-          {vane.kind === 'web' ? (scope ? <AppModelConfigSurface
-            scope={scope} appId={APP_ID} capabilityContracts={['text.generate', 'text.embed']}
-            language={navigator.language.startsWith('zh') ? 'zh' : 'en'}
-          /> : <p>{scope === undefined ? 'Open PC Vane to configure research models.' : 'Reconnect to view or change your research models.'}</p>) : <ModelConfigAIConfigSurface
-            context={{ owner: 'app-ai-config', appId: APP_ID }}
-            capabilityContracts={['text.generate', 'text.embed']}
-            capabilities={ai?.config?.capabilities ?? (ai ? null : undefined)}
-            revision={ai?.revision}
-            effectiveSelections={ai?.effectiveSelections}
-            loading={aiLoading}
-            loadError={aiError}
-            onRetry={() => void refreshAI()}
-            listOptions={(input) => vane.aiConfig.listOptions(input)}
-            onOverwrite={async (input) => {
-              const result = await vane.aiConfig.overwrite(input);
-              await refreshAI();
-              return result;
-            }}
-            language="en"
-          />}
-        </>
+          {vane.kind === 'web' && !scope ? (
+            <p className="text-sm text-black/60 dark:text-white/60">
+              {scope === undefined
+                ? 'Open PC Vane to configure research models.'
+                : 'Reconnect to view or change your research models.'}
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-2 rounded-xl border border-light-200 p-4 dark:border-dark-200">
+                <div className="text-sm font-medium">Research Model</div>
+                <p className="text-xs text-black/60 dark:text-white/60">
+                  Primary text, tool calling, and structured research planning (`text.generate`).
+                </p>
+                <div className="pt-1">
+                  <nimi-model-pill slot-id="main" />
+                </div>
+              </div>
+              <div className="flex flex-col gap-2 rounded-xl border border-light-200 p-4 dark:border-dark-200">
+                <div className="text-sm font-medium">Document Embeddings</div>
+                <p className="text-xs text-black/60 dark:text-white/60">
+                  Embedding model for indexing and searching uploaded documents (`text.embed`).
+                </p>
+                <div className="pt-1">
+                  <nimi-model-pill slot-id="embed" />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       ) : loading ? (
         <p>Loading settings…</p>
       ) : (
         <div className="space-y-5">
           {section === 'search' ? (
             <>
-              {vane.kind === 'web' ? <div className="space-y-3 text-sm"><p>{settings.searxngURL ? 'A search service is configured in the PC workspace.' : 'Web research needs a search service. Configure and test SearxNG in PC Vane → Settings → Search.'}</p><p>The PC makes search requests. This browser uses the same saved research library; no search credentials or local service address are copied here.</p></div> : <>
-              <div>
-                <label
-                  className="mb-2 block text-sm font-medium"
-                  htmlFor="searxng-url"
-                >
-                  SearxNG service address
-                </label>
-                <input
-                  id="searxng-url"
-                  type="url"
-                  className={field}
-                  placeholder="https://search.example.com"
-                  value={settings.searxngURL}
-                  onChange={(event) =>
-                    setSettings({ ...settings, searxngURL: event.target.value })
-                  }
-                />
-                <p className="mt-2 text-sm text-black/60 dark:text-white/60">
-                  Use a SearxNG service that accepts JSON searches. Vane
-                  remembers this address for the current Nimi account. No local
-                  configuration file is needed.
-                </p>
-              </div>
-              <button
-                disabled={busy || !settings.searxngURL}
-                className="rounded-lg border border-light-200 dark:border-dark-200 px-4 py-2 text-sm disabled:opacity-50"
-                onClick={async () => {
-                  setBusy(true);
-                  setMessage('Testing the search service…');
-                  try {
-                    const result = await vane.settings.testSearch(
-                      settings.searxngURL,
-                    );
-                    setMessage(
-                      `Connected. The service returned ${result.resultCount} results for the test query.`,
-                    );
-                  } catch (error) {
-                    setMessage(
-                      error instanceof Error ? error.message : String(error),
-                    );
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                Test connection
-              </button>
-              </>}
+              {vane.kind === 'web' ? (
+                <div className="space-y-3 text-sm">
+                  <p>
+                    {settings.searxngURL
+                      ? 'A search service is configured in the PC workspace.'
+                      : 'Web research needs a search service. Configure and test SearxNG in PC Vane → Settings → Search.'}
+                  </p>
+                  <p>
+                    The PC makes search requests. This browser uses the same saved research library; no search credentials or local service address are copied here.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label
+                      className="mb-2 block text-sm font-medium"
+                      htmlFor="searxng-url"
+                    >
+                      SearxNG service address
+                    </label>
+                    <input
+                      id="searxng-url"
+                      type="url"
+                      className={field}
+                      placeholder="https://search.example.com"
+                      value={settings.searxngURL}
+                      onChange={(event) =>
+                        setSettings({ ...settings, searxngURL: event.target.value })
+                      }
+                    />
+                    <p className="mt-2 text-sm text-black/60 dark:text-white/60">
+                      Use a SearxNG service that accepts JSON searches. Vane
+                      remembers this address for the current Nimi account. No local
+                      configuration file is needed.
+                    </p>
+                  </div>
+                  <button
+                    disabled={busy || !settings.searxngURL}
+                    className="rounded-lg border border-light-200 dark:border-dark-200 px-4 py-2 text-sm disabled:opacity-50"
+                    onClick={async () => {
+                      setBusy(true);
+                      setMessage('Testing the search service…');
+                      try {
+                        const result = await vane.settings.testSearch(
+                          settings.searxngURL,
+                        );
+                        setMessage(
+                          `Connected. The service returned ${result.resultCount} results for the test query.`,
+                        );
+                      } catch (error) {
+                        setMessage(
+                          error instanceof Error ? error.message : String(error),
+                        );
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    Test connection
+                  </button>
+                </>
+              )}
             </>
           ) : (
             <>
@@ -235,15 +270,17 @@ export default function SettingsPage() {
               </label>
             </>
           )}
-          {(vane.kind === 'desktop' || section === 'preferences') && <div>
-            <button
-              disabled={busy}
-              onClick={() => void save()}
-              className="rounded-lg bg-[#24A0ED] px-4 py-2 text-sm text-white disabled:opacity-50"
-            >
-              {busy ? 'Working…' : 'Save settings'}
-            </button>
-          </div>}
+          {(vane.kind === 'desktop' || section === 'preferences') && (
+            <div>
+              <button
+                disabled={busy}
+                onClick={() => void save()}
+                className="rounded-lg bg-[#24A0ED] px-4 py-2 text-sm text-white disabled:opacity-50"
+              >
+                {busy ? 'Working…' : 'Save settings'}
+              </button>
+            </div>
+          )}
           {message && (
             <p role="status" className="text-sm">
               {message}

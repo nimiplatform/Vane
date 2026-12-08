@@ -71,7 +71,10 @@ export class NimiLLM extends BaseLLM<VaneContext> {
   private readonly model: NimiAiModel;
   constructor(scope = vaneContext()) {
     super(scope);
-    this.model = createNimiLocalAppTextModel(scope.services.ai, { executionMode: 'sync' });
+    this.model = createNimiLocalAppTextModel(scope.services.ai, {
+      executionMode: 'sync',
+      slotId: 'main',
+    });
   }
 
   private request(input: GenerateTextInput): NimiGenerateTextRequest {
@@ -225,7 +228,7 @@ export class NimiEmbedding extends BaseEmbedding<VaneContext> {
         type: 'text-embed',
         inputs,
         purpose,
-      }, { signal: this.config.signal });
+      }, { signal: this.config.signal, selection: { slotId: 'embed' } });
       this.config.signal.throwIfAborted();
       if (
         response.output.type !== 'text-embed' ||

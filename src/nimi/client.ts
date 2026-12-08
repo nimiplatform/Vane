@@ -5,12 +5,7 @@ import type {
   NimiAIConfigOptionsQuery,
   NimiAIConfigOptionsResult,
 } from '@nimiplatform/sdk/ai';
-import { createNimiClient } from '@nimiplatform/sdk';
-import {
-  createNimiLocalAppStandardShellSurface,
-  invoke,
-  listenShell,
-} from '@nimiplatform/kit/shell/renderer/bridge';
+import { invokeBridge, listenShell } from '@nimiplatform/app-shell/runtime';
 import type {
   ChatRecord,
   ResearchMessage,
@@ -20,19 +15,16 @@ import type {
   VaneSettings,
 } from './contracts';
 
-export const nimi = createNimiClient({
-  localApp: { standardShell: createNimiLocalAppStandardShellSurface() },
-});
 // Never rebind this promise in the same document. Host invalidation reloads
 // the document, so a late file-read or callback retains its old view context.
-const context = invoke('vane.initialize', {}).then((value) => {
+const context = invokeBridge('vane.initialize', {}).then((value) => {
   const id = (value as { contextId?: unknown }).contextId;
   if (typeof id !== 'string' || !id)
     throw new Error('Vane Host did not supply a view context.');
   return id;
 });
 async function call<T>(command: string, input: unknown): Promise<T> {
-  return invoke(`vane.${command}`, {
+  return invokeBridge(`vane.${command}`, {
     contextId: await context,
     input,
   }) as Promise<T>;

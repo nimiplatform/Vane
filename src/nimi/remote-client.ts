@@ -1,4 +1,4 @@
-import type { NimiAppScope } from '@nimiplatform/kit/auth/app';
+import type { NimiAppScope } from '@nimiplatform/app-shell';
 import type { VaneClient } from './client-context';
 import type { ResearchUpdate, VaneFile, VaneSettings } from './contracts';
 import { VANE_INTEGRATION } from './remote-contract';
