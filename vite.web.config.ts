@@ -1,9 +1,9 @@
 import { defineConfig, loadEnv, mergeConfig } from 'vite';
 import { nimiAppVitePlugin } from '@nimiplatform/app-tools/vite';
-import base from './vite.config.ts';
+import { baseViteConfig } from './vite.config.ts';
 
 export default defineConfig(({ mode }) =>
-  mergeConfig(base, {
+  mergeConfig(baseViteConfig, {
     cacheDir: 'node_modules/.vite-vane-web',
     plugins: [
       nimiAppVitePlugin({

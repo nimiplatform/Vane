@@ -1,8 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Toaster } from 'sonner';
-import { ensureNimiShellMounted, type NimiShellBootstrap } from '@nimiplatform/app-shell/runtime';
-import { APP_ID } from './nimi/constants';
+import { ensureNimiShellMounted } from '@nimiplatform/app-shell/runtime';
 import { vane } from './nimi/client';
 import { NimiShellProvider, useNimiShell } from './nimi/shell-context';
 import { setClientSettings } from './lib/config/clientRegistry';
@@ -11,35 +10,11 @@ import { VaneClientProvider } from './nimi/client-context';
 import { Workspace } from './workspace';
 import './app/globals.css';
 
-const DESKTOP_BOOTSTRAP: NimiShellBootstrap = {
-  appId: APP_ID,
-  displayName: 'Vane',
-  surfaceTone: 'auto',
-  accessMode: 'auth-required',
-  carrier: 'native',
-  aiSlots: [
-    {
-      slotId: 'main',
-      capabilityContract: 'text.generate',
-      label: 'Research Model',
-      description: 'Primary text, tool calling, and structured research planning model.',
-      required: true,
-    },
-    {
-      slotId: 'embed',
-      capabilityContract: 'text.embed',
-      label: 'Document Embeddings',
-      description: 'Embedding model for indexing and searching uploaded documents.',
-      required: true,
-    },
-  ],
-};
-
-if (!document.getElementById('nimi-shell-bootstrap')) {
+if (!document.getElementById('nimi-shell-bootstrap') && typeof __NIMI_APP_SHELL_BOOTSTRAP__ !== 'undefined') {
   const script = document.createElement('script');
   script.id = 'nimi-shell-bootstrap';
   script.type = 'application/json';
-  script.textContent = JSON.stringify(DESKTOP_BOOTSTRAP);
+  script.textContent = JSON.stringify(__NIMI_APP_SHELL_BOOTSTRAP__);
   (document.head ?? document.documentElement).appendChild(script);
 }
 const shell = ensureNimiShellMounted(document);
