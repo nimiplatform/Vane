@@ -1,17 +1,35 @@
+schema_version: 2
 app_id: nimiplatform.vane
-display_name: Vane
-version: 0.1.11
 public_slug: vane
 profile: standalone
 manifest_role: submitted-input
+carriers:
+  - native
+  - web
+  - mobile
+surface_tone: auto
+locales:
+  en:
+    display_name: Vane
+    summary: Ask questions about your files and inspect the passages behind each answer. Add your PC search service to include external sources.
+  zh:
+    display_name: Vane
+    summary: 上传文档、提出问题，并用引文核对回答。连接 PC 上的搜索服务后，还可以结合外部网页开展研究。
 app_access:
   - runtime.consume
   - integration.provide
   - integration.consume
-capability_contract_refs:
-  - text.generate
-  - text.embed
-required_standardized_feature_refs: []
+ai_slots:
+  - slot_id: main
+    capability_contract: text.generate
+    label: Research Model
+    description: Primary text, tool calling, and structured research planning model.
+    required: true
+  - slot_id: embed
+    capability_contract: text.embed
+    label: Document Embeddings
+    description: Embedding model for indexing and searching uploaded documents.
+    required: true
 safety_profile:
   intended_audience: general
   content_descriptors:
@@ -45,8 +63,20 @@ safety_profile:
   high_impact_decision_uses: []
 storage_policy:
   kind: nimi-mediated-default
+build:
+  output_dir: dist-web
+  build_command: pnpm run build:web
+  test_command: pnpm run test:app
+  targets:
+    macos-aarch64:
+      build_command: pnpm run build:electron:production
+      payload_path: dist-electron-package/vane-shell-darwin-arm64
+      runtime_entry: payload/vane-shell.app/Contents/MacOS/vane-shell
+    windows-x86_64:
+      build_command: pnpm run build:electron:production
+      payload_path: dist-electron-package/vane-shell-win32-x64
+      runtime_entry: payload/vane-shell.exe
 metadata:
-  summary: AI research engine for searching the web and your documents through Nimi-managed models, with clickable source citations, saved chat libraries, and remote browser access.
   icon: assets/storefront/icon.png
   release_notes: RELEASE_NOTES.md
   author: ItzCrazyKns and Vane contributors; Nimi adaptation contributors
@@ -65,9 +95,7 @@ metadata:
       surface_tone: dark
     locales:
       en:
-        display_name: Vane
         tagline: Follow an answer back to its source
-        summary: Ask questions about your files and inspect the passages behind each answer. Add your PC search service to include external sources.
         highlights:
           - id: documents
             showcase_id: cited-answer
@@ -82,9 +110,7 @@ metadata:
             title: Return to your research
             description: Reopen a saved conversation from the web or your PC, ask a follow-up or export it.
       zh:
-        display_name: Vane
         tagline: 把答案查回原文
-        summary: 上传文档、提出问题，并用引文核对回答。连接 PC 上的搜索服务后，还可以结合外部网页开展研究。
         highlights:
           - id: documents
             showcase_id: cited-answer
