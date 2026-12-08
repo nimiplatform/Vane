@@ -45,8 +45,9 @@
     "@capacitor/core": "8.6.0",
     "@capacitor/app": "8.1.2",
     "@capacitor/browser": "8.0.5",
-    "@nimiplatform/sdk": "^0.24.0-rc.19",
-    "@nimiplatform/kit": "^0.24.0-rc.31"
+    "@nimiplatform/app-shell": "^0.24.0-rc.32",
+    "@nimiplatform/sdk": "^0.24.0-rc.20",
+    "@nimiplatform/kit": "^0.24.0-rc.32"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",
@@ -90,7 +91,7 @@
     "vite": "^8.3.8",
     "yet-another-react-lightbox": "^3.17.2",
     "@capacitor/cli": "8.6.0",
-    "@nimiplatform/app-tools": "^0.16.0-rc.36",
+    "@nimiplatform/app-tools": "^0.16.0-rc.37",
     "@nimiplatform/nimi-coding": "0.7.1"
   },
   "optionalDependencies": {
