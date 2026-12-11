@@ -47,11 +47,6 @@ function ConnectedWorkspace({ scope, mobile = false }: { scope: NimiAppScope | n
   };
   return (
     <>
-      <header className="vane-account">
-        <strong>Vane</strong>
-        <span>{zh ? '研究工作区' : 'Research workspace'}</span>
-        <nimi-status-pill variant="pill" align="end" />
-      </header>
       {error && (
         <section className="vane-connect" role="status">
           <h1>{zh ? '连接 PC 上的 Vane' : 'Connect PC Vane'}</h1>

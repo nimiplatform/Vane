@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 import React, { MutableRefObject, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useNimiShell } from '@/nimi/shell-context';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import { cn } from '@/lib/utils';
 import {
@@ -64,6 +64,7 @@ const MessageBox = ({
   } = useChat();
 
   const { permittedOperations } = useVane();
+  const { shell } = useNimiShell();
   const imagesAvailable = hasSearchService() && (permittedOperations?.includes('images') ?? true);
   const videosAvailable = hasSearchService() && (permittedOperations?.includes('videos') ?? true);
   const parsedMessage = section.parsedTextBlocks.join('\n\n');
@@ -185,7 +186,7 @@ const MessageBox = ({
               <div className="flex items-center gap-2 p-3 rounded-lg bg-light-secondary dark:bg-dark-secondary border border-light-200 dark:border-dark-200">
                 <Disc3 className="w-4 h-4 text-black dark:text-white animate-spin" />
                 <span className="text-sm text-black/70 dark:text-white/70">
-                  Brainstorming...
+                  Starting research…
                 </span>
               </div>
             )}
@@ -198,14 +199,13 @@ const MessageBox = ({
             >
               {section.message.errorMessage === 'ai-config-invalid' ? (
                 <>
-                  Vane needs an available AI model.{' '}
-                  <Link className="underline" to="/settings?section=ai">
-                    Open AI models
-                  </Link>{' '}
-                  to configure one, then try your request again.
+                  <button type="button" className="underline" onClick={() => shell?.openModelDrawer('main')}>
+                    Choose a research model
+                  </button>{' '}
+                  and try again.
                 </>
               ) : section.message.errorMessage === 'ai-output-invalid' ? (
-                <>The model returned an invalid response, so this research did not finish. The saved result is unchanged. Review the model in PC Vane’s AI settings before explicitly starting another request.</>
+                <>The model returned an incomplete research plan. Try again or switch models using the Nimi button.</>
               ) : (
                 section.message.errorMessage
               )}

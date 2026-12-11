@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
-import { useVane, useRemoteScope } from './client-context';
-import { useNimiShell } from './shell-context';
+import { useVane } from './client-context';
 import { defaultSettings, type VaneSettings } from './contracts';
 import { setClientSettings } from '../lib/config/clientRegistry';
 
@@ -11,19 +9,12 @@ const field =
 
 export default function SettingsPage() {
   const vane = useVane();
-  const scope = useRemoteScope();
-  const { slotVersion } = useNimiShell();
   const [params] = useSearchParams();
-  const [section, setSection] = useState(params.get('section') ?? 'search');
+  const [section, setSection] = useState(params.get('section') === 'preferences' ? 'preferences' : 'search');
   const [settings, setSettings] = useState<VaneSettings>(defaultSettings);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [ai, setAI] = useState<NimiAIConfigSnapshot>();
-  const textSelection = ai?.effectiveSelections.find(
-    (selection) => selection.capabilityContract === 'text.generate',
-  );
-
   useEffect(() => {
     void vane.settings
       .get()
@@ -35,29 +26,6 @@ export default function SettingsPage() {
       .finally(() => setLoading(false));
   }, [vane]);
 
-  useEffect(() => {
-    let active = true;
-    const readConfig = vane.kind === 'desktop'
-      ? () => vane.aiConfig.get()
-      : scope
-        ? () => scope.client.aiConfig.get()
-        : null;
-    if (!readConfig) {
-      setAI(undefined);
-      return;
-    }
-    void readConfig()
-      .then((snapshot) => {
-        if (active) setAI(snapshot);
-      })
-      .catch(() => {
-        if (active) setAI(undefined);
-      });
-    return () => {
-      active = false;
-    };
-  }, [vane, scope, slotVersion]);
-
   const save = async () => {
     setBusy(true);
     setMessage('');
@@ -65,7 +33,7 @@ export default function SettingsPage() {
       const saved = await vane.settings.save(settings);
       setSettings(saved);
       setClientSettings(saved);
-      setMessage('Settings saved for your current Nimi account.');
+      setMessage('Settings saved.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
@@ -83,7 +51,6 @@ export default function SettingsPage() {
       >
         {[
           ['search', 'Search'],
-          ['ai', 'AI models'],
           ['preferences', 'Preferences'],
         ].map(([id, label]) => (
           <button
@@ -97,50 +64,7 @@ export default function SettingsPage() {
           </button>
         ))}
       </div>
-      {section === 'ai' ? (
-        <div className="space-y-4">
-          <p className="text-sm">
-            Vane uses Nimi for text, tool calls, structured replies and document
-            embeddings. Choose a text configuration with tools and structured
-            output enabled in Nimi.
-          </p>
-          {textSelection?.capabilityProfile?.detail?.oneofKind === 'text'
-            && textSelection.capabilityProfile.detail.text.structuredOutput?.strictJsonSchemaSync === false && (
-            <p role="status" className="text-sm text-amber-700 dark:text-amber-300">
-              The selected text model cannot generate Vane’s structured research plan.
-              Choose a text model that supports strict JSON Schema responses.
-            </p>
-          )}
-          {vane.kind === 'web' && !scope ? (
-            <p className="text-sm text-black/60 dark:text-white/60">
-              {scope === undefined
-                ? 'Open PC Vane to configure research models.'
-                : 'Reconnect to view or change your research models.'}
-            </p>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-2 rounded-xl border border-light-200 p-4 dark:border-dark-200">
-                <div className="text-sm font-medium">Research Model</div>
-                <p className="text-xs text-black/60 dark:text-white/60">
-                  Primary text, tool calling, and structured research planning (`text.generate`).
-                </p>
-                <div className="pt-1">
-                  <nimi-model-pill slot-id="main" />
-                </div>
-              </div>
-              <div className="flex flex-col gap-2 rounded-xl border border-light-200 p-4 dark:border-dark-200">
-                <div className="text-sm font-medium">Document Embeddings</div>
-                <p className="text-xs text-black/60 dark:text-white/60">
-                  Embedding model for indexing and searching uploaded documents (`text.embed`).
-                </p>
-                <div className="pt-1">
-                  <nimi-model-pill slot-id="embed" />
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      ) : loading ? (
+      {loading ? (
         <p>Loading settings…</p>
       ) : (
         <div className="space-y-5">
@@ -154,7 +78,7 @@ export default function SettingsPage() {
                       : 'Web research needs a search service. Configure and test SearxNG in PC Vane → Settings → Search.'}
                   </p>
                   <p>
-                    The PC makes search requests. This browser uses the same saved research library; no search credentials or local service address are copied here.
+                    Your PC sends queries to the search service. Manage its address on your PC.
                   </p>
                 </div>
               ) : (
@@ -177,9 +101,7 @@ export default function SettingsPage() {
                       }
                     />
                     <p className="mt-2 text-sm text-black/60 dark:text-white/60">
-                      Use a SearxNG service that accepts JSON searches. Vane
-                      remembers this address for the current Nimi account. No local
-                      configuration file is needed.
+                      Use a SearxNG address that accepts JSON searches.
                     </p>
                   </div>
                   <button

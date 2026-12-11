@@ -59,9 +59,9 @@ function researchErrorMessage(error: unknown): string {
   const reasonCode = (error as { reasonCode?: unknown } | null)?.reasonCode;
   switch (reasonCode) {
     case 'ai-text-behavior-unsupported':
-      return 'The selected model cannot complete this research step. In Settings → AI models, choose a text model that supports strict JSON Schema responses and tool calls.';
+      return 'Use the Nimi button at the edge of the window to choose a model with tool calls and strict JSON Schema support.';
     case 'ai-model-not-found':
-      return 'The selected model is unavailable for this Nimi connection. Choose an available model in Settings → AI models and try again.';
+      return 'The selected model is unavailable. Use the Nimi button at the edge of the window to switch models.';
     case 'runtime-service-unavailable':
       return 'Nimi is unavailable. Start Nimi, then reopen Vane to try again.';
     case 'runtime-service-error-unclassified':
@@ -167,16 +167,6 @@ export function createVaneHost() {
     'settings.aiConfig.get',
     z.object({}).strict(),
     (_value, _call, scope) => scope.services.aiConfig.get(),
-  );
-  command('settings.aiConfig.overwrite', z.unknown(), (value, _call, scope) =>
-    scope.services.aiConfig.overwrite(
-      value as Parameters<typeof scope.services.aiConfig.overwrite>[0],
-    ),
-  );
-  command('settings.aiConfig.options', z.unknown(), (value, _call, scope) =>
-    scope.services.aiConfig.listOptions(
-      value as Parameters<typeof scope.services.aiConfig.listOptions>[0],
-    ),
   );
   command('settings.save', z.unknown(), (value) => saveSettings(value));
   command(

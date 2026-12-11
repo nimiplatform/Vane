@@ -12,7 +12,7 @@ Research questions across the web and your own documents, verify answers through
 ## Get started
 
 1. Open **Vane** from Nimi Home on your Windows or Apple Silicon Mac PC.
-2. Open **Settings → AI models** and choose a Nimi **text generation** configuration that supports tool calls and structured output. Document indexing and search ranking also require a **text embedding** model.
+2. Click **Nimi** at the edge of the window and choose a text model with tool calling and structured output. To index documents and rank passages, choose an embedding model too.
 3. For web research, open **Settings → Search**, enter a SearxNG service address that supports JSON queries, run **Test connection**, and save. Vane does not bundle a SearxNG server or supply a default public endpoint.
 4. On the home screen, choose your search sources and research mode, optionally attach documents, and submit a question.
 
@@ -21,9 +21,9 @@ Research questions across the web and your own documents, verify answers through
 - Keep **PC Vane 0.1.10 or later** running from Nimi Home on your primary PC; the PC manages research, document indexing and saved chats. Models execute on the selected local or cloud route.
 - Open the hosted Web companion from **Open in browser** on the [Nimi App Storefront](https://nimi.ai/apps/vane) or directly at [vane.nimi.xyz](https://vane.nimi.xyz/), and sign in with the same Nimi account.
 - On first use, confirm `https://vane.nimi.xyz` in PC Home, then open **Integrations → Vane PC research workspace** to grant the research operations you want the browser to use.
-- From Web, open **Settings → AI models** to apply the models selected on this device or save text and embedding models for Vane. Web and PC Vane use the configuration for your current Nimi account. Set the SearxNG service address on the PC. Search queries go to that service; only its configured status is shared with Web.
+- Set the SearxNG service address on the PC. Search queries go to that service; only its configured status is shared with Web.
 - Web can run searches, upload documents, inspect citations, stop active research, reopen saved Library chats, and export results. Research preferences are shared with the PC workspace, and granting library access exposes saved chats and retrieved document passages to that approved client.
-- Disconnecting or reloading the browser does not cancel or replay a submitted research request. While signed in, refresh the page and open Library to read the saved result. During a temporary disconnect you can keep editing your draft. Use the connection control to reconnect or sign out of Vane; signing out clears the open workspace.
+- Disconnecting or reloading the browser does not cancel or replay a submitted research request. While signed in, refresh the page and open Library to read the saved result. During a temporary disconnect you can keep editing your draft. Use the Nimi button to reconnect or sign out of Vane; signing out clears the open workspace.
 - The Android build is currently a local preview rather than a public release. It connects to the same running PC workspace with its own source confirmation, keeps selected files and draft questions across the system file picker, uses **Upload to PC** before submission, and saves exports through the system file dialog.
 
 ## Data handling and limitations

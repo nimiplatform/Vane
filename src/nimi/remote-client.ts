@@ -167,8 +167,6 @@ export async function createRemoteVane(
     ready: async () => targetRef,
     aiConfig: {
       get: () => scope.client.aiConfig.get(),
-      overwrite: (input) => scope.client.aiConfig.overwrite(input),
-      listOptions: (input) => scope.client.aiConfig.listOptions(input),
     },
     settings: {
       get: () => call('settings.get', {}),

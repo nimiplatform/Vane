@@ -5,16 +5,32 @@ import Sources from './MessageInputActions/Sources';
 import Optimization from './MessageInputActions/Optimization';
 import Attach from './MessageInputActions/Attach';
 import { useChat } from '@/lib/hooks/useChat';
-import ModelSelector from './MessageInputActions/ChatModelSelector';
-import { useRemoteScope } from '@/nimi/client-context';
+import { useRemoteScope, useVane } from '@/nimi/client-context';
+import { useNimiShell } from '@/nimi/shell-context';
 import { useDocumentComposerDraft } from '@/nimi/document-selection';
 
 const EmptyChatMessageInput = () => {
   const { sendMessage, uploadingFiles } = useChat();
 
-  /* const [copilotEnabled, setCopilotEnabled] = useState(false); */
   const disconnected = useRemoteScope() === null;
   const [message, setMessage] = useDocumentComposerDraft('question');
+
+  const vane = useVane();
+  const { shell, slotVersion } = useNimiShell();
+  const [incompatible, setIncompatible] = useState(false);
+
+  useEffect(() => {
+    setIncompatible(false);
+    if (disconnected) return;
+    let active = true;
+    void vane.aiConfig.get().then(({ effectiveSelections }) => {
+      const profile = effectiveSelections.find(row => row.capabilityContract === 'text.generate')?.capabilityProfile?.detail;
+      if (active) setIncompatible(profile?.oneofKind === 'text' && profile.text.structuredOutput?.strictJsonSchemaSync === false);
+    }).catch(() => {
+      // A failed preview leaves the authoritative check to the research request.
+    });
+    return () => { active = false; };
+  }, [vane, slotVersion, disconnected]);
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -46,14 +62,14 @@ const EmptyChatMessageInput = () => {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (disconnected || uploadingFiles) return;
+        if (disconnected || uploadingFiles || !message.trim()) return;
         sendMessage(message);
         setMessage('');
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
           e.preventDefault();
-          if (disconnected || uploadingFiles) return;
+          if (disconnected || uploadingFiles || !message.trim()) return;
           sendMessage(message);
           setMessage('');
         }
@@ -67,14 +83,13 @@ const EmptyChatMessageInput = () => {
           onChange={(e) => setMessage(e.target.value)}
           minRows={2}
           className="px-2 bg-transparent placeholder:text-[15px] placeholder:text-black/50 dark:placeholder:text-white/50 text-sm text-black dark:text-white resize-none focus:outline-none w-full max-h-24 lg:max-h-36 xl:max-h-48"
-          placeholder="Ask anything..."
+          placeholder="What would you like to research?"
         />
         <div className="flex flex-row items-center justify-between mt-4">
           <Optimization />
           <div className="flex flex-row items-center space-x-2">
             <div className="flex flex-row items-center space-x-1">
               <Sources />
-              <ModelSelector />
               <Attach />
             </div>
             <button
@@ -87,6 +102,14 @@ const EmptyChatMessageInput = () => {
           </div>
         </div>
       </div>
+      {incompatible && (
+        <p role="status" className="mt-2 text-sm text-amber-700 dark:text-amber-300">
+          The selected model cannot create a structured research plan.{' '}
+          <button type="button" className="underline" onClick={() => shell?.openModelDrawer('main')}>
+            Choose a model with strict JSON Schema support
+          </button>
+        </p>
+      )}
     </form>
   );
 };

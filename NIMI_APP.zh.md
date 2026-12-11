@@ -12,7 +12,7 @@
 ## 快速开始
 
 1. 在 Windows 或 Apple Silicon Mac 上从 **Nimi Home** 打开 **Vane**。
-2. 进入 **Settings → AI models**，选择支持工具调用（Tools）和结构化输出（Structured Output）的 Nimi 文本生成模型；文档索引与检索重排还需要配置文本向量（Embedding）模型。
+2. 点击窗口边缘的 **Nimi** 按钮，选择支持工具调用和结构化输出的文本模型。索引文档和检索相关段落还需要向量模型。
 3. 如需联网搜索，进入 **Settings → Search**，填写支持 JSON 查询的 SearxNG 服务地址，点击 **Test connection** 测试通过后保存。Vane 不内置 SearxNG 服务，也不提供默认公共搜索节点。
 4. 回到主页选择搜索来源与研究模式，按需附加文档并提出问题，随后在回答中查看研究步骤与编号引用。
 
@@ -21,7 +21,7 @@
 - 在主 PC 上通过 Nimi Home 保持 **PC 版 Vane 0.1.10 或更高版本** 运行；研究由主 PC 执行并保存；模型按你选择的本机或云端配置运行。
 - 可从 [Nimi 应用商店页](https://nimi.ai/apps/vane) 点击 **Open in browser**，或直接访问 [vane.nimi.xyz](https://vane.nimi.xyz/)，使用同一 Nimi 账号登录。
 - 首次使用时，先在 PC 端 Nimi Home 确认 `https://vane.nimi.xyz` 来源，再进入 **Integrations → Vane PC research workspace** 授予所需的研究操作权限。
-- 网页端支持发起检索、上传文档、查看引用、停止研究、回看 Library 历史与导出结果。在网页的 **Settings → AI models** 可一键应用本机已选模型，或为 Vane 保存文本与嵌入模型。同一 Nimi 账号的网页和 PC 共用 Vane 的模型配置。SearxNG 地址由 PC 管理；获准读取研究库的客户端可以查看已保存对话和引用段落。
+- 网页端支持发起检索、上传文档、查看引用、停止研究、回看 Library 历史与导出结果。同一 Nimi 账号的网页和 PC 共用 Vane 的模型配置。SearxNG 地址由 PC 管理；获准读取研究库的客户端可以查看已保存对话和引用段落。
 - 短暂断连时可以继续编辑草稿。连接恢复后再提交；已经开始的研究会在 PC 上继续。登录有效时刷新页面，可从 Library 重新打开结果。通过连接控件退出 Vane 会关闭当前工作区。
 - Android 版目前仅提供本地测试预览，并非公开发行版本；同样依赖运行中的 PC 工作区与独立来源确认，选择文档后需先点击 **Upload to PC** 完成索引再提交提问，并通过系统文件对话框导出结果。
 

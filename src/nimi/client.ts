@@ -1,10 +1,4 @@
-import type {
-  NimiAIConfigSnapshot,
-  NimiAIConfigOverwriteInput,
-  NimiAIConfigOverwriteResult,
-  NimiAIConfigOptionsQuery,
-  NimiAIConfigOptionsResult,
-} from '@nimiplatform/sdk/ai';
+import type { NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
 import { invokeBridge, listenShell } from '@nimiplatform/app-shell/runtime';
 import type {
   ChatRecord,
@@ -49,10 +43,6 @@ export const vane = {
   ready: () => context,
   aiConfig: {
     get: () => call<NimiAIConfigSnapshot>('settings.aiConfig.get', {}),
-    overwrite: (input: NimiAIConfigOverwriteInput) =>
-      call<NimiAIConfigOverwriteResult>('settings.aiConfig.overwrite', input),
-    listOptions: (input: NimiAIConfigOptionsQuery) =>
-      call<NimiAIConfigOptionsResult>('settings.aiConfig.options', input),
   },
   settings: {
     get: () => call<VaneSettings>('settings.get', {}),
