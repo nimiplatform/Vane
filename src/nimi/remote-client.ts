@@ -166,7 +166,7 @@ export async function createRemoteVane(
     permittedOperations: rows[0]!.permittedOperations,
     ready: async () => targetRef,
     aiConfig: {
-      get: () => scope.client.aiConfig.get(),
+      get: () => scope.client.aiConfig.get({ slotId: 'main' }),
     },
     settings: {
       get: () => call('settings.get', {}),

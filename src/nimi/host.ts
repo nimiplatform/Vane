@@ -166,7 +166,7 @@ export function createVaneHost() {
   command(
     'settings.aiConfig.get',
     z.object({}).strict(),
-    (_value, _call, scope) => scope.services.aiConfig.get(),
+    (_value, _call, scope) => scope.services.aiConfig.get({ slotId: 'main' }),
   );
   command('settings.save', z.unknown(), (value) => saveSettings(value));
   command(
