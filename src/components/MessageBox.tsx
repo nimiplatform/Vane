@@ -56,6 +56,7 @@ const MessageBox = ({
 }) => {
   const {
     loading,
+    uploadingFiles,
     sendMessage,
     rewrite,
     messages,
@@ -197,17 +198,28 @@ const MessageBox = ({
               role="status"
               className="rounded-lg border border-amber-500/30 p-3 text-sm text-amber-600 dark:text-amber-300"
             >
-              {section.message.errorMessage === 'ai-config-invalid' ? (
+              {section.message.errorMessage === 'ai-config-invalid' ||
+              section.message.errorMessage === 'ai-output-invalid' ? (
                 <>
+                  {section.message.errorMessage === 'ai-config-invalid'
+                    ? 'Choose an available model to start research.'
+                    : 'The model returned an incomplete research response.'}{' '}
                   <button type="button" className="underline" onClick={() => shell?.openModelDrawer('main')}>
                     Choose a research model
-                  </button>{' '}
-                  and try again.
+                  </button>
                 </>
-              ) : section.message.errorMessage === 'ai-output-invalid' ? (
-                <>The model returned an incomplete research plan. Try again or switch models using the Nimi button.</>
               ) : (
                 section.message.errorMessage
+              )}
+              {isLast && !hasContent && section.message.status === 'error' && (
+                <button
+                  type="button"
+                  className="ml-3 underline disabled:opacity-50"
+                  disabled={loading || uploadingFiles}
+                  onClick={() => rewrite(section.message.messageId)}
+                >
+                  Try again
+                </button>
               )}
             </p>
           )}
@@ -234,6 +246,11 @@ const MessageBox = ({
 
             {hasContent && (
               <>
+                {section.message.status === 'completed' && !sources.length && (
+                  <p className="text-xs text-black/60 dark:text-white/60">
+                    No sources were retrieved for this answer.
+                  </p>
+                )}
                 <div
                   className={cn(
                     'prose prose-h1:mb-3 prose-h2:mb-2 prose-h2:mt-6 prose-h2:font-[800] prose-h3:mt-4 prose-h3:mb-1.5 prose-h3:font-[600] dark:prose-invert prose-p:leading-relaxed prose-pre:p-0 font-[400]',

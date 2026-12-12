@@ -33,6 +33,7 @@ const sourcesList = [
 
 const Sources = () => {
   const { sources, setSources } = useChat();
+  const canSearch = hasSearchService();
 
   return (
     <Popover className="relative">
@@ -58,36 +59,30 @@ const Sources = () => {
                   transition={{ duration: 0.1, ease: 'easeOut' }}
                   className="origin-top-right flex flex-col bg-light-primary dark:bg-dark-primary border rounded-lg border-light-200 dark:border-dark-200 w-full p-1 max-h-[200px] md:max-h-none overflow-y-auto shadow-lg"
                 >
-                  {!hasSearchService() && <p className="px-2 py-1 text-xs">For external sources, connect SearxNG in PC Vane settings. You can research uploaded documents here.</p>}
-                  {sourcesList.map((source, i) => (
-                    <div
-                      key={i}
-                      className="flex flex-row justify-between hover:bg-light-100 hover:dark:bg-dark-100 rounded-md py-3 px-2 cursor-pointer"
-                      onClick={() => {
-                        if (!sources.includes(source.key)) {
-                          setSources([...sources, source.key]);
-                        } else {
-                          setSources(sources.filter((s) => s !== source.key));
-                        }
-                      }}
-                    >
-                      <div className="flex flex-row space-x-1.5 text-black/80 dark:text-white/80">
-                        {source.icon}
-                        <p className="text-xs">{source.name}</p>
-                      </div>
+                  {!canSearch && <p className="px-2 py-1 text-xs">For external sources, connect SearxNG in PC Vane settings. You can research uploaded documents here.</p>}
+                  {sourcesList.map((source) => {
+                    const selected = sources.includes(source.key);
+                    return (
                       <Switch
-                        disabled={!hasSearchService()}
+                        key={source.key}
                         aria-label={source.name}
-                        checked={sources.includes(source.key)}
-                        className="group relative flex h-4 w-7 shrink-0 cursor-pointer rounded-full bg-light-200 dark:bg-white/10 p-0.5 duration-200 ease-in-out focus:outline-none transition-colors disabled:opacity-60 disabled:cursor-not-allowed data-[checked]:bg-sky-500 dark:data-[checked]:bg-sky-500"
+                        checked={selected}
+                        disabled={!canSearch && !selected}
+                        onChange={(enabled) =>
+                          setSources(enabled ? [...sources, source.key] : sources.filter((s) => s !== source.key))
+                        }
+                        className="group flex w-full items-center justify-between rounded-md px-2 py-3 enabled:cursor-pointer enabled:hover:bg-light-100 dark:enabled:hover:bg-dark-100 disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none inline-block size-3 translate-x-[1px] group-data-[checked]:translate-x-3 rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out"
-                        />
+                        <span className="flex items-center gap-1.5 text-xs text-black/80 dark:text-white/80">
+                          {source.icon}
+                          {source.name}
+                        </span>
+                        <span aria-hidden="true" className="flex h-4 w-7 rounded-full bg-light-200 p-0.5 transition-colors dark:bg-white/10 group-data-[checked]:bg-sky-500">
+                          <span className="size-3 translate-x-[1px] rounded-full bg-white shadow-lg transition-transform group-data-[checked]:translate-x-3" />
+                        </span>
                       </Switch>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </motion.div>
               </PopoverPanel>
             )}
