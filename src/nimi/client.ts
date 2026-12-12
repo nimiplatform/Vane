@@ -1,3 +1,4 @@
+import { uploadedFiles } from './model-issue';
 import type { NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
 import { invokeBridge, listenShell } from '@nimiplatform/app-shell/runtime';
 import type {
@@ -5,7 +6,7 @@ import type {
   ResearchMessage,
   ResearchStart,
   ResearchUpdate,
-  VaneFile,
+  UploadResult,
   VaneSettings,
 } from './contracts';
 
@@ -69,7 +70,7 @@ export const vane = {
         bytes: new Uint8Array(await file.arrayBuffer()),
       })),
     );
-    return call<VaneFile[]>('files.upload', { files: inputs });
+    return uploadedFiles(await call<UploadResult>('files.upload', { files: inputs }));
   },
   suggestions: (chatHistory: [string, string][]) =>
     call<string[]>('suggestions', { chatHistory }),

@@ -1,4 +1,4 @@
-import { useDocumentSelection } from '@/nimi/document-selection';
+import { showUploadError, useDocumentSelection } from '@/nimi/document-selection';
 import { useLocation } from 'react-router-dom';
 import { useVane } from '@/nimi/client-context';
 import { cn } from '@/lib/utils';
@@ -21,7 +21,6 @@ import { Fragment, useRef, useState } from 'react';
 import { useChat } from '@/lib/hooks/useChat';
 import { AnimatePresence } from 'motion/react';
 import { motion } from 'motion/react';
-import { toast } from 'sonner';
 
 const Attach = () => {
   const vane = useVane();
@@ -70,8 +69,8 @@ const Attach = () => {
         ...fileIds,
         ...resData.files.map((file: any) => file.fileId),
       ]);
-    } catch (err: any) {
-      toast(err?.message || 'Failed to upload file(s).');
+    } catch (error) {
+      showUploadError(error);
     } finally {
       setLoading(false);
       setUploadingFiles(false);
@@ -132,6 +131,7 @@ const Attach = () => {
                         <p className="text-xs">Add</p>
                       </button>
                       <button
+                        type="button"
                         disabled={!!picker && uploadingFiles}
                         onClick={() => {
                           setFiles([]);

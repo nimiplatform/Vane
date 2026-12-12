@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 import React, { MutableRefObject, useState } from 'react';
+import { modelAction } from '@/nimi/model-issue';
 import { useNimiShell } from '@/nimi/shell-context';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import { cn } from '@/lib/utils';
@@ -66,6 +67,7 @@ const MessageBox = ({
 
   const { permittedOperations } = useVane();
   const { shell } = useNimiShell();
+  const action = modelAction(section.message.issue);
   const imagesAvailable = hasSearchService() && (permittedOperations?.includes('images') ?? true);
   const videosAvailable = hasSearchService() && (permittedOperations?.includes('videos') ?? true);
   const parsedMessage = section.parsedTextBlocks.join('\n\n');
@@ -198,18 +200,11 @@ const MessageBox = ({
               role="status"
               className="rounded-lg border border-amber-500/30 p-3 text-sm text-amber-600 dark:text-amber-300"
             >
-              {section.message.errorMessage === 'ai-config-invalid' ||
-              section.message.errorMessage === 'ai-output-invalid' ? (
-                <>
-                  {section.message.errorMessage === 'ai-config-invalid'
-                    ? 'Choose an available model to start research.'
-                    : 'The model returned an incomplete research response.'}{' '}
-                  <button type="button" className="underline" onClick={() => shell?.openModelDrawer('main')}>
-                    Choose a research model
-                  </button>
-                </>
-              ) : (
-                section.message.errorMessage
+              {section.message.errorMessage}{' '}
+              {action && (
+                <button type="button" className="underline" onClick={() => shell?.openCenter({ section: 'models', slotId: action.slotId })}>
+                  {action.label}
+                </button>
               )}
               {isLast && !hasContent && section.message.status === 'error' && (
                 <button

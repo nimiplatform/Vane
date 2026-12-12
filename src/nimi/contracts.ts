@@ -24,6 +24,11 @@ export type VaneFile = {
   fileName: string;
   fileExtension: string;
 };
+export type ModelIssue = {
+  slotId: 'main' | 'embed';
+  reasonCode: string;
+};
+export type UploadResult = VaneFile[] | { error: string; issue: ModelIssue };
 export type ResearchStatus =
   'answering' | 'completed' | 'error' | 'canceled' | 'interrupted';
 export type ResearchMessage = {
@@ -35,6 +40,7 @@ export type ResearchMessage = {
   responseBlocks: Block[];
   status: ResearchStatus;
   errorMessage?: string;
+  issue?: ModelIssue;
 };
 export type ChatRecord = {
   id: string;
@@ -63,5 +69,6 @@ export type ResearchUpdate =
   | {
       type: 'error';
       data: string;
+      issue?: ModelIssue;
       status: 'error' | 'canceled' | 'interrupted';
     };

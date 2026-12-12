@@ -58,3 +58,18 @@ test('remote preferences preserve the PC search address and do not expose AI con
     provider.close();await assert.rejects(call('chats.list',{}),/unavailable/);
   }finally{provider.close();}
 });
+
+test('document indexing returns only the failed operation issue and no result', async () => {
+  const issue = { reasonCode: 'ai-config-invalid', slotId: 'embed' };
+  const {provider, call} = setup(async () => ({error: 'Choose a model', issue}));
+  try {
+    const {id} = await call('documents.upload', {action:'begin', fileName:'note.txt', mimeType:'text/plain', size:5});
+    await call('documents.upload',{action:'append',id,offset:0,data:'aGVsbG8='});
+    await call('documents.upload',{action:'index',id});
+    await new Promise(resolve => setImmediate(resolve));
+    const state = await call('documents.upload',{action:'read',id});
+    assert.equal(state.state, 'failed');
+    assert.deepEqual(state.issue, issue);
+    assert.equal(state.result, undefined);
+  } finally { provider.close(); }
+});

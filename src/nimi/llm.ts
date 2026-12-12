@@ -1,4 +1,5 @@
 import z from 'zod';
+import { ModelFailure, modelIssue } from './model-issue';
 import { parse as parsePartialJson } from 'partial-json';
 import {
   createNimiLocalAppTextModel,
@@ -228,7 +229,11 @@ export class NimiEmbedding extends BaseEmbedding<VaneContext> {
         type: 'text-embed',
         inputs,
         purpose,
-      }, { signal: this.config.signal, selection: { slotId: 'embed' } });
+      }, { signal: this.config.signal, selection: { slotId: 'embed' } }).catch((error) => {
+        const issue = modelIssue(error, 'embed');
+        if (!issue) throw error;
+        throw new ModelFailure(error.message, issue);
+      });
       this.config.signal.throwIfAborted();
       if (
         response.output.type !== 'text-embed' ||

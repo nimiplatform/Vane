@@ -12,8 +12,9 @@ import { DocumentSelectionProvider } from './nimi/document-selection';
 import './app/globals.css';
 import './remote.css';
 
-const language = navigator.language.startsWith('zh') ? 'zh' : 'en';
-const zh = language === 'zh';
+const lang = new URLSearchParams(location.search).get('lang');
+const zh = /^zh([-_]|$)/i.test(lang && /^(zh|en)([-_]|$)/i.test(lang) ? lang : navigator.language);
+document.documentElement.lang = zh ? 'zh' : 'en';
 
 function ConnectedWorkspace({ scope, mobile = false }: { scope: NimiAppScope | null; mobile?: boolean }) {
   const [connection, setConnection] = useState<{ scope: NimiAppScope; client: VaneClient }>();

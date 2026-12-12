@@ -1,5 +1,17 @@
 'use client';
-import { ThemeProvider } from 'next-themes';
+import { ThemeProvider, useTheme } from 'next-themes';
+
+import { useEffect } from 'react';
+
+function DocumentAppearance() {
+  const { resolvedTheme } = useTheme();
+  useEffect(() => {
+    if (resolvedTheme === 'light' || resolvedTheme === 'dark') {
+      document.documentElement.dataset.nimiScheme = resolvedTheme;
+    }
+  }, [resolvedTheme]);
+  return null;
+}
 
 const ThemeProviderComponent = ({
   children,
@@ -14,6 +26,7 @@ const ThemeProviderComponent = ({
       enableSystem={followSystem}
       defaultTheme={followSystem ? 'system' : 'dark'}
     >
+      <DocumentAppearance />
       {children}
     </ThemeProvider>
   );

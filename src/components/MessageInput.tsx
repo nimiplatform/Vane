@@ -11,7 +11,6 @@ import { useDocumentComposerDraft } from '@/nimi/document-selection';
 const MessageInput = () => {
   const { loading, uploadingFiles, sendMessage, cancel } = useChat();
 
-  const [copilotEnabled, setCopilotEnabled] = useState(false);
   const disconnected = useRemoteScope() === null;
   const [message, setMessage] = useDocumentComposerDraft('follow-up');
   const [textareaRows, setTextareaRows] = useState(1);
@@ -51,18 +50,11 @@ const MessageInput = () => {
 
   return (
     <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (disconnected || loading || uploadingFiles) return;
-        sendMessage(message);
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (disconnected || loading || uploadingFiles || !message.trim()) return;
+        void sendMessage(message);
         setMessage('');
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' && !e.shiftKey && !loading && !uploadingFiles) {
-          e.preventDefault();
-          sendMessage(message);
-          setMessage('');
-        }
       }}
       className={cn(
         'relative bg-light-secondary dark:bg-dark-secondary p-4 flex items-center overflow-visible border border-light-200 dark:border-dark-200 shadow-sm shadow-light-200/10 dark:shadow-black/20 transition-all duration-200 focus-within:border-light-300 dark:focus-within:border-dark-300',
@@ -72,6 +64,11 @@ const MessageInput = () => {
       {mode === 'single' && <AttachSmall />}
       <TextareaAutosize
         ref={inputRef}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          event.currentTarget.form?.requestSubmit();
+        }}
         value={message}
         onChange={(e) => setMessage(e.target.value)}
         onHeightChange={(height, props) => {

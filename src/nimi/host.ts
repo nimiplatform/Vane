@@ -11,6 +11,7 @@ import searchImages from '../lib/agents/media/image';
 import searchVideos from '../lib/agents/media/video';
 import { createVaneBusinessContext, inVaneContext, type VaneContext } from './context';
 import { NimiEmbedding, NimiLLM } from './llm';
+import { ModelFailure, modelIssue } from './model-issue';
 import {
   beginMessage,
   deleteChat,
@@ -56,12 +57,16 @@ const messageText = (message: ResearchMessage) =>
     .join('\n');
 
 function researchErrorMessage(error: unknown): string {
-  const reasonCode = (error as { reasonCode?: unknown } | null)?.reasonCode;
-  switch (reasonCode) {
+  switch (modelIssue(error, 'main')?.reasonCode) {
     case 'ai-text-behavior-unsupported':
-      return 'Use the Nimi button at the edge of the window to choose a model with tool calls and strict JSON Schema support.';
+      return 'Research needs tool calling and strict JSON Schema support.';
+    case 'ai-config-invalid':
+      return 'Choose an available model to continue.';
     case 'ai-model-not-found':
-      return 'The selected model is unavailable. Use the Nimi button at the edge of the window to switch models.';
+    case 'ai-model-not-ready':
+      return 'The selected model is unavailable.';
+    case 'ai-output-invalid':
+      return 'The model returned an incomplete research response.';
     case 'runtime-service-unavailable':
       return 'Nimi is unavailable. Start Nimi, then reopen Vane to try again.';
     case 'runtime-service-error-unclassified':
@@ -208,7 +213,10 @@ export function createVaneHost() {
     ({ files }) => {
       return new UploadManager({
         embeddingModel: new NimiEmbedding(),
-      }).processFiles(files as FileInput[]);
+      }).processFiles(files as FileInput[]).catch((error) => {
+        if (!(error instanceof ModelFailure)) throw error;
+        return { error: researchErrorMessage(error), issue: error.issue };
+      });
     },
   );
   command('suggestions', z.object({ chatHistory: history }).strict(), (value) =>
@@ -361,13 +369,14 @@ export function createVaneHost() {
           if (parent.signal.aborted) return;
           message.status = controller.signal.aborted ? 'canceled' : 'error';
           message.errorMessage = researchErrorMessage(error);
+          if (message.status === 'error') message.issue = modelIssue(error, 'main');
           message.responseBlocks = session.getAllBlocks();
           try {
             await inVaneContext(parent, () => finishMessage(message));
           } catch (saveError) {
             message.errorMessage += ` Saving this result was not confirmed. ${researchErrorMessage(saveError)}`;
           }
-          session.finish(message.status, message.errorMessage);
+          session.finish(message.status, message.errorMessage, message.issue);
         } finally {
           if (runs.get(input.runId) === run) runs.delete(input.runId);
         }

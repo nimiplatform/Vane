@@ -11,7 +11,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { applyPatch } from 'rfc6902';
 import { hasSearchService } from '@/lib/config/clientRegistry';
-import { useVane } from '@/nimi/client-context';
+import { useRemoteScope, useVane } from '@/nimi/client-context';
 import type {
   ResearchMessage as Message,
   ResearchUpdate,
@@ -76,6 +76,7 @@ const toHistory = (messages: Message[]): [string, string][] =>
 
 export function ChatProvider({ children }: { children: ReactNode }) {
   const vane = useVane();
+  const disconnected = useRemoteScope() === null;
   const location = useLocation();
   const navigate = useNavigate();
   const [chatId, setChatId] = useState<string>(() => crypto.randomUUID());
@@ -97,6 +98,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const observer = useRef<(() => void) | null>(null);
   const view = useRef(0);
   const starting = useRef(false);
+  const unconfirmed = useRef<string | null>(null);
   const submittedQuery = useRef('');
   useEffect(() => {
     messagesRef.current = messages;
@@ -197,7 +199,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             ? {
                 ...message,
                 status: data.type === 'messageEnd' ? 'completed' : data.status,
-                ...(data.type === 'error' ? { errorMessage: data.data } : {}),
+                ...(data.type === 'error' ? { errorMessage: data.data, issue: data.issue } : {}),
               }
             : message,
         ),
@@ -255,11 +257,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     observer.current?.();
     observer.current = null;
     if (!sameChat) {
+      unconfirmed.current = null;
       setMessages([]);
       setFiles([]);
       setFileIds([]);
     }
-    setLoading(false);
+    setLoading(sameChat);
     starting.current = false;
     setNotFound(false);
     setErrorMessage('');
@@ -279,19 +282,36 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       .get(routeId)
       .then(async (saved) => {
         if (generation !== view.current) return;
-        if (!saved) {
+        const draft = sameChat && unconfirmed.current
+          ? messagesRef.current.find((message) => message.backendId === unconfirmed.current)
+          : undefined;
+        if (!saved && !draft) {
           setNotFound(true);
+          setLoading(false);
           return;
         }
-        setMessages(saved.messages);
-        setFiles(saved.chat.files);
-        setFileIds(saved.chat.files.map((file) => file.fileId));
-        setSources(saved.chat.sources);
-        const pending = saved.messages.find(
+        const history = saved?.messages ?? [];
+        if (draft && !history.some((message) => message.backendId === draft.backendId)) {
+          const failed: Message = {
+            ...draft,
+            status: 'error',
+            errorMessage: draft.errorMessage || 'Submission was not confirmed. Your question is still here.',
+          };
+          setMessages([...history.filter((message) => message.messageId !== draft.messageId), failed]);
+        } else {
+          unconfirmed.current = null;
+          setMessages(history);
+        }
+        if (saved && !sameChat) {
+          setFiles(saved.chat.files);
+          setFileIds(saved.chat.files.map((file) => file.fileId));
+          setSources(saved.chat.sources);
+        }
+        const pending = history.find(
           (message) => message.status === 'answering',
         );
+        setLoading(Boolean(pending));
         if (pending) {
-          setLoading(true);
           const stop = await vane.research.subscribe(
             pending.backendId,
             update(pending.messageId, generation),
@@ -302,7 +322,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       })
       .catch((error) => {
         if (generation === view.current) {
-          setErrorMessage(error.message);
+          if (sameChat) toast.error(error.message);
+          else setErrorMessage(error.message);
           setLoading(false);
         }
       })
@@ -323,10 +344,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     messageId: string = crypto.randomUUID(),
     rewrite = false,
   ) => {
-    if (starting.current || loading || uploadingFiles || !query.trim()) return;
+    if (disconnected || starting.current || loading || uploadingFiles || !query.trim()) return;
     starting.current = true;
     const generation = view.current;
     const runId = crypto.randomUUID();
+    const retryingUnsent = rewrite && messagesRef.current.some(
+      (item) => item.messageId === messageId && item.backendId === unconfirmed.current,
+    );
+    unconfirmed.current = !rewrite || retryingUnsent ? runId : null;
     const id = chatIdRef.current;
     const message: Message = {
       chatId: id,
@@ -357,7 +382,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           chatId: id,
           messageId,
           query,
-          rewrite,
+          rewrite: rewrite && !retryingUnsent,
           fileIds,
           sources: sources as SearchSources[],
           mode: optimizationMode as 'speed' | 'balanced' | 'quality',
@@ -365,7 +390,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         update(messageId, generation, true),
       );
       if (generation !== view.current) stop();
-      else observer.current = stop;
+      else {
+        unconfirmed.current = null;
+        observer.current = stop;
+      }
     } catch (error) {
       if (generation !== view.current) return;
       const reason = error instanceof Error ? error.message : String(error);

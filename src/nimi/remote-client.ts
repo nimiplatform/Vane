@@ -1,6 +1,7 @@
 import type { NimiAppScope } from '@nimiplatform/app-shell';
 import type { VaneClient } from './client-context';
-import type { ResearchUpdate, VaneFile, VaneSettings } from './contracts';
+import { ModelFailure } from './model-issue';
+import type { ResearchUpdate, VaneFile, VaneSettings, ModelIssue } from './contracts';
 import { VANE_INTEGRATION } from './remote-contract';
 
 function active<T>(value: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -213,14 +214,17 @@ export async function createRemoteVane(
             state: string;
             result?: VaneFile[];
             error?: string;
+            issue?: ModelIssue;
           }>('documents.upload', { action: 'read', id });
           if (state.state === 'completed') {
             if (!state.result) throw new Error('Document result missing.');
             result.push(...state.result);
             break;
           }
-          if (state.state === 'failed')
-            throw new Error(state.error || 'Document indexing failed.');
+          if (state.state === 'failed') {
+            const message = state.error || 'Document indexing failed.';
+            throw state.issue ? new ModelFailure(message, state.issue) : new Error(message);
+          }
           await pause(1000, scope.signal);
         }
       }

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 import type { createVaneHost } from './host';
 import { remoteDescriptors, VANE_INTEGRATION } from './remote-contract';
-import type { VaneSettings } from './contracts';
+import type { VaneSettings, ModelIssue, UploadResult } from './contracts';
 
 type Upload = {
   owner: string;
@@ -14,6 +14,7 @@ type Upload = {
   state: 'uploading' | 'indexing' | 'completed' | 'failed';
   result?: unknown;
   error?: string;
+  issue?: ModelIssue;
 };
 type Response = { owner: string; bytes: Buffer; touched: number };
 const supported = new Set([
@@ -230,7 +231,7 @@ export class VaneRemoteProvider {
       throw new Error('This document upload is unavailable.');
     row.touched = Date.now();
     if (input.action === 'read')
-      return { state: row.state, result: row.result, error: row.error };
+      return { state: row.state, result: row.result, error: row.error, issue: row.issue };
     if (row.state !== 'uploading')
       throw new Error(
         'This document is already being indexed. Read its existing result.',
@@ -264,10 +265,16 @@ export class VaneRemoteProvider {
         files: [
           { fileName: row.fileName, mimeType: row.mimeType, bytes: row.bytes },
         ],
-      }),
+      }) as Promise<UploadResult>,
     )
       .then(
         (result) => {
+          if (!Array.isArray(result)) {
+            row.state = 'failed';
+            row.error = result.error;
+            row.issue = result.issue;
+            return;
+          }
           row.result = result;
           row.state = 'completed';
         },

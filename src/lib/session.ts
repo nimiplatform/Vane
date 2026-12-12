@@ -1,6 +1,6 @@
 import { applyPatch } from 'rfc6902';
 import type { Block } from './types';
-import type { ResearchUpdate, ResearchStatus } from '../nimi/contracts';
+import type { ResearchUpdate, ResearchStatus, ModelIssue } from '../nimi/contracts';
 
 type Listener = (event: string, data: any) => void;
 const sessions = new Map<string, SessionManager>();
@@ -68,12 +68,12 @@ class SessionManager {
     }
   }
 
-  finish(status: Exclude<ResearchStatus, 'answering'>, message?: string) {
+  finish(status: Exclude<ResearchStatus, 'answering'>, message?: string, issue?: ModelIssue) {
     if (this.terminal) return;
     this.terminal =
       status === 'completed'
         ? { type: 'messageEnd' }
-        : { type: 'error', status, data: message ?? 'Research stopped.' };
+        : { type: 'error', status, data: message ?? 'Research stopped.', ...(issue && { issue }) };
     this.notify('data', this.terminal);
     this.listeners.clear();
     this.expiry = setTimeout(() => sessions.delete(this.id), 30 * 60 * 1000);

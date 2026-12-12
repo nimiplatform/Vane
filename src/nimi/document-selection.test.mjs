@@ -114,3 +114,73 @@ test('identity invalidation clears a selected file and rejects a late picker cal
   assert.notEqual(h.container.querySelector('input'), input);
   assert.equal(h.container.querySelector('output').textContent, '');
 });
+
+test('follow-up Enter and submit both keep an offline draft and preserve files and sources on reconnect', async (t) => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'https://localhost/' });
+  const globals = { window: dom.window, document: dom.window.document,
+    HTMLElement: dom.window.HTMLElement, Element: dom.window.Element,
+    getComputedStyle: dom.window.getComputedStyle.bind(dom.window), IS_REACT_ACT_ENVIRONMENT: true };
+  const before = Object.fromEntries(Object.keys(globals).map(key => [key, globalThis[key]]));
+  Object.assign(globalThis, globals);
+  const { createRoot } = await import('react-dom/client');
+  const root = createRoot(document.getElementById('root'));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    dom.window.close();
+    Object.assign(globalThis, before);
+  });
+
+  const { MemoryRouter } = await import('react-router-dom');
+  const { VaneRemoteScope, VaneClientProvider } = await import('./client-context.tsx');
+  const { ChatProvider, useChat } = await import('../lib/hooks/useChat.tsx');
+  const { default: MessageInput } = await import('../components/MessageInput.tsx');
+  const sent = [];
+  const client = {
+    chats: { get: async () => ({ chat: { files: [], sources: ['web'] }, messages: [] }) },
+    research: { start: async input => { sent.push(input); throw new Error('Not confirmed'); } },
+  };
+  let chat;
+  function Composer() {
+    chat = useChat();
+    return h(MessageInput);
+  }
+  const render = (vane, scope) => act(async () => root.render(
+    h(MemoryRouter, { initialEntries: ['/c/test'] },
+      h(VaneRemoteScope.Provider, { value: scope },
+        h(VaneClientProvider, { client: vane }, h(ChatProvider, null, h(Composer)))))));
+  await render(client, {});
+  await act(async () => {
+    chat.setFiles([{ fileId: 'new', fileName: 'local.txt', fileExtension: 'txt' }]);
+    chat.setFileIds(['new']);
+    chat.setSources(['academic']);
+  });
+  await render(client, null);
+  const input = document.querySelector('textarea');
+  const enter = (init = {}) => act(async () => input.dispatchEvent(
+    new window.KeyboardEvent('keydown', { bubbles: true, key: 'Enter', cancelable: true, ...init })));
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(input, 'follow-up');
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  await enter();
+  await act(async () => input.form.requestSubmit());
+  assert.equal(input.value, 'follow-up');
+  assert.equal(sent.length, 0);
+  await render({ ...client }, {});
+  assert.equal(input.value, 'follow-up');
+  assert.deepEqual(chat.fileIds, ['new']);
+  assert.deepEqual(chat.sources, ['academic']);
+  await enter({ isComposing: true });
+  await enter({ shiftKey: true });
+  assert.equal(sent.length, 0);
+  await enter();
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].fileIds, ['new']);
+  assert.equal(sent[0].query, 'follow-up');
+  await render({ ...client }, {});
+  assert.equal(sent.length, 1);
+  assert.equal(chat.messages.at(-1).query, 'follow-up');
+  assert.equal(chat.messages.at(-1).status, 'error');
+  await act(async () => chat.rewrite(chat.messages.at(-1).messageId));
+  assert.equal(sent[1].rewrite, false);
+});

@@ -24,3 +24,22 @@ test('an unconfirmed write is surfaced without a second invocation',async()=>{
   await assert.rejects(client.research.start({runId:'run'},()=>{}),/Connection lost/);
   assert.equal(writes,1);
 });
+
+test('remote research and indexing preserve the structured embedding failure', async () => {
+  const issue = { reasonCode: 'ai-model-not-found', slotId: 'embed' };
+  const client = await createRemoteVane({ signal: new AbortController().signal, viewKey: 'test', client: { integration: {
+    listCatalog: async () => [{ integrationId: 'vane.research.v1', available: true, permittedOperations: ['chats.list'], targetRef: 'workspace' }],
+    invoke: async ({operation, inputJson}) => {
+      const value = operation === 'research.read'
+        ? { updates: [{ type: 'error', status: 'error', data: 'Unavailable', issue }] }
+        : JSON.parse(inputJson).action === 'read'
+          ? { state: 'failed', error: 'Unavailable', issue } : { id: 'test' };
+      return { status: 'completed', resultJson: JSON.stringify({ ok: true, value }) };
+    },
+  } } });
+  const updates = [];
+  const stop = await client.research.subscribe('run', update => updates.push(update));
+  stop();
+  assert.deepEqual(updates[0].issue, issue);
+  await assert.rejects(client.upload([new File(['hi'], 'note.txt', {type:'text/plain'})]), { issue });
+});

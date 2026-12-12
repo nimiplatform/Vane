@@ -11,6 +11,18 @@ import { useChat } from '@/lib/hooks/useChat';
 import { useVane } from './client-context';
 import type { VaneFile } from './contracts';
 import { toast } from 'sonner';
+import { getNimiShell } from '@nimiplatform/app-shell';
+import { ModelFailure, modelAction } from './model-issue';
+
+export function showUploadError(error: unknown) {
+  const action = error instanceof ModelFailure && modelAction(error.issue);
+  toast.error(error instanceof Error ? error.message : 'The documents could not be uploaded.', {
+    action: action ? {
+      label: action.label,
+      onClick: () => getNimiShell()?.openCenter({ section: 'models', slotId: action.slotId }),
+    } : undefined,
+  });
+}
 
 type SelectionIntent = {
   route: string;
@@ -123,6 +135,7 @@ export function useDocumentComposerDraft(
   const key = location.pathname + '\0' + kind;
   const [value, setValue] = useState(() =>
     picker?.intent?.route === location.pathname &&
+    picker.intent.workspace === vane.workspaceKey &&
     picker.intent.scope !== vane.scopeKey
       ? picker.text.get(key) || ''
       : '',
@@ -224,12 +237,7 @@ export function DocumentSelectionTray() {
         setFileIds([...fileIds, ...uploaded.map((file) => file.fileId)]);
       }
     } catch (error) {
-      if (!signal.aborted)
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : 'The documents could not be uploaded.',
-        );
+      if (!signal.aborted) showUploadError(error);
     } finally {
       if (!signal.aborted) setBusy(false);
     }

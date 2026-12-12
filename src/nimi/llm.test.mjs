@@ -157,3 +157,23 @@ test('stopping an embedding request aborts its active batch before another batch
   await assert.rejects(pending, /Stopped the embedding request/);
   assert.equal(calls, 1);
 });
+
+test('model actions use operation and structured reason, never the output text', async () => {
+  const { modelAction, modelIssue } = await import('./model-issue.ts');
+  const failure = Object.assign(new Error('Request failed'), { reasonCode: 'ai-config-invalid' });
+  const ai = { scenario: { execute: async () => { throw failure; } } };
+  const scope = { services: { ai }, signal: new AbortController().signal };
+  const embedding = new NimiEmbedding(scope);
+  await assert.rejects(embedding.embedText(['q'], 'retrieval-query'), (error) => {
+    assert.equal(modelAction(modelIssue(error, 'main')).slotId, 'embed');
+    return true;
+  });
+  const text = new NimiLLM(scope);
+  await assert.rejects(text.generateText({ messages: [{ role: 'user', content: 'q' }] }), (error) => {
+    assert.equal(modelAction(modelIssue(error, 'main')).slotId, 'main');
+    return true;
+  });
+  assert.equal(modelAction({ reasonCode: 'ai-model-not-ready', slotId: 'embed' }).slotId, 'embed');
+  assert.equal(modelAction({ reasonCode: 'ai-output-invalid', slotId: 'main' }), undefined);
+  assert.equal(modelAction(modelIssue(new Error('ai-config-invalid'), 'main')), undefined);
+});
