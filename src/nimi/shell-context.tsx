@@ -12,23 +12,15 @@ import { resetClientSettings } from '@/lib/config/clientRegistry';
 
 export type VaneShellCarrier = 'desktop' | 'web' | 'mobile';
 
-/** All 6 `@nimiplatform/app-shell@0.27.0` revocation / pause reason codes. */
-export const NIMI_REVOCATION_REASON_CODES: ReadonlySet<string> = new Set([
-  'RUNTIME_CLIENT_SOURCE_PAUSED',
-  'RUNTIME_CLIENT_NOT_ADMITTED',
-  'SOURCE_NOT_ALLOWED',
-  'RUNTIME_CLIENT_CONTEXT_INVALID',
-  'PRIMARY_RUNTIME_BINDING_CHANGED',
-  'RUNTIME_CLIENT_SOURCE_CHANGED',
-]);
-
 const INITIAL_SNAPSHOT: NimiAppSessionSnapshot = Object.freeze({
   identity: { status: 'checking' as const },
   runtime: { status: 'disconnected' as const },
   busy: 'none' as const,
   issue: null,
   pendingRevocation: false,
+  revoked: false,
   webView: null,
+  view: null,
 });
 
 export interface VaneShellScopeState {
@@ -47,24 +39,21 @@ export interface VaneNimiShellContextValue extends VaneShellScopeState {
 }
 
 export function isRevokedSnapshot(snapshot: NimiAppSessionSnapshot): boolean {
-  return (
-    Boolean(snapshot.pendingRevocation) ||
-    NIMI_REVOCATION_REASON_CODES.has(snapshot.issue?.reasonCode ?? '')
-  );
+  return snapshot.revoked;
 }
 
 export function resolveShellScope(snapshot: NimiAppSessionSnapshot): NimiAppScope | null {
   return snapshot.runtime.status === 'connected'
     ? snapshot.runtime.scope
-    : snapshot.webView?.scope ?? null;
+    : snapshot.view?.scope ?? null;
 }
 
 /**
- * Unified `@nimiplatform/app-shell@0.27.0` viewKey resolution:
- * ALWAYS `detailViewKey ?? snapshot?.webView?.viewKey ?? effectiveScope?.viewKey ?? null`.
- * Never compares `scope.viewKey` (`connection-*`) against `webView.viewKey` (`web-*-*`)
+ * Unified `@nimiplatform/app-shell@0.28.0` viewKey resolution:
+ * ALWAYS `detailViewKey ?? snapshot?.view?.viewKey ?? effectiveScope?.viewKey ?? null`.
+ * Never compares `scope.viewKey` (`connection-*`) against `view.viewKey` (`web-*-*`)
  * or `identity.viewKey` (`identity-*`), and stays consistent across `nimi:scope-change`
- * and same-tick `nimi:state-change` on Desktop (`webView === null`), Web, and Mobile.
+ * and same-tick `nimi:state-change` on Desktop, Web, and Mobile.
  */
 export function resolveStableViewKey(
   detailViewKey: string | null | undefined,
@@ -79,7 +68,7 @@ export function resolveStableViewKey(
         : null;
   return (
     detailViewKey ??
-    snapshot?.webView?.viewKey ??
+    snapshot?.view?.viewKey ??
     effectiveScope?.viewKey ??
     null
   );
@@ -90,11 +79,14 @@ export function resolveShellViewKey(snapshot: NimiAppSessionSnapshot): string | 
   return resolveStableViewKey(null, snapshot);
 }
 
-function isUnavailableOrIssued(snapshot: NimiAppSessionSnapshot): boolean {
+export function isShellUnavailable(snapshot: NimiAppSessionSnapshot, carrier?: VaneShellCarrier): boolean {
+  // A connection error can follow a transient disconnect without retiring the Web workspace.
+  const retainedWebView =
+    carrier === 'web' && snapshot.identity.status === 'signed-in' && !snapshot.revoked && snapshot.view !== null;
   return (
     snapshot.identity.status === 'unavailable' ||
     snapshot.runtime.status === 'unavailable' ||
-    snapshot.issue !== null
+    (snapshot.issue !== null && !retainedWebView)
   );
 }
 
@@ -109,7 +101,7 @@ function isMobileBackgroundSuspendSnapshot(
   if (!snapshot) return true;
   if (isRevokedSnapshot(snapshot)) return false;
   if (snapshot.identity.status !== 'signed-in') return false;
-  if (isUnavailableOrIssued(snapshot)) return false;
+  if (isShellUnavailable(snapshot, carrier)) return false;
   if (snapshot.runtime.status === 'disconnected' && snapshot.runtime.reason) return false;
   return (
     snapshot.runtime.status === 'disconnected' ||
@@ -158,7 +150,7 @@ export function initialScopeState(
       revoked: false,
     };
   }
-  if (isUnavailableOrIssued(snapshot)) {
+  if (isShellUnavailable(snapshot, carrier)) {
     return {
       scope: null,
       viewKey: null,
@@ -178,7 +170,7 @@ export function initialScopeState(
       revoked: false,
     };
   }
-  if (snapshot.webView && viewKey && carrier !== 'desktop') {
+  if (snapshot.view && viewKey && carrier !== 'desktop') {
     return {
       scope: null,
       viewKey,
@@ -250,7 +242,7 @@ export function reduceScopeChange(
     detail.reason === 'transient-disconnect' &&
     detail.retained &&
     !previous.revoked &&
-    !(snapshot && isUnavailableOrIssued(snapshot))
+    !(snapshot && isShellUnavailable(snapshot, carrier))
   ) {
     const nextViewKey =
       resolveStableViewKey(detail.viewKey, snapshot, detail.scope) ?? previous.viewKey;
@@ -294,7 +286,7 @@ export function reduceStateChange(
   snapshot: NimiAppSessionSnapshot,
   carrier?: VaneShellCarrier,
 ): VaneShellScopeState {
-  // 1. Check pendingRevocation AND all 6 `@nimiplatform/app-shell@0.27.0` revocation reason codes FIRST.
+  // A revoked session takes precedence over connection and sign-out events.
   if (isRevokedSnapshot(snapshot)) {
     return {
       scope: null,
@@ -357,8 +349,8 @@ export function reduceStateChange(
       revoked: false,
     };
   }
-  // 7. Unavailable identity/runtime or any snapshot.issue retires immediately across all carriers.
-  if (isUnavailableOrIssued(snapshot)) {
+  // 7. A retained Web workspace can survive a connection error without an active scope.
+  if (isShellUnavailable(snapshot, carrier)) {
     return {
       scope: null,
       viewKey: null,
@@ -367,9 +359,9 @@ export function reduceStateChange(
       revoked: false,
     };
   }
-  // 8. Retained Web transient disconnect keeps the stable `webView.viewKey`.
+  // 8. Retained Web transient disconnect keeps the stable `view.viewKey`.
   if (
-    snapshot.webView &&
+    snapshot.view &&
     nextViewKey &&
     carrier !== 'desktop' &&
     (previous.viewKey === null || previous.viewKey === nextViewKey)

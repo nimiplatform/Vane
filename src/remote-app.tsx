@@ -7,6 +7,7 @@ import { createRemoteVane } from './nimi/remote-client';
 import { createGuestReferenceVane } from './nimi/guest-reference';
 import {
   isRevokedSnapshot,
+  isShellUnavailable,
   NimiShellProvider,
   resolveShellScope,
   resolveStableViewKey,
@@ -110,10 +111,7 @@ export function RemoteContent({ mobile }: { mobile: boolean }) {
   const { snapshot, viewKey, scope, retained, revoked } = useNimiShell();
 
   const isRevoked = revoked || isRevokedSnapshot(snapshot);
-  const isUnavailable =
-    snapshot.identity.status === 'unavailable' ||
-    snapshot.runtime.status === 'unavailable' ||
-    snapshot.issue !== null;
+  const isUnavailable = isShellUnavailable(snapshot, mobile ? 'mobile' : 'web');
   const activeScope = isRevoked || isUnavailable ? null : scope ?? resolveShellScope(snapshot);
   const activeViewKey =
     isRevoked || isUnavailable ? null : resolveStableViewKey(viewKey, snapshot, activeScope);

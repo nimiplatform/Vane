@@ -1,3 +1,7 @@
+# Vane 0.1.12 for Nimi
+
+- Keep the current research workspace open through a temporary connection error while the same session remains authorized.
+
 # Vane 0.1.11 for Nimi
 
 - Open the model setting for the current research or document task.

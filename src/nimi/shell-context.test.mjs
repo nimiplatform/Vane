@@ -4,7 +4,6 @@ import { registerHooks } from 'node:module';
 import { JSDOM } from 'jsdom';
 import { createElement as h, act } from 'react';
 import {
-  NIMI_REVOCATION_REASON_CODES,
   NimiShellProvider,
   initialScopeState,
   isRevokedSnapshot,
@@ -30,16 +29,18 @@ registerHooks({
   },
 });
 
-test('resolveStableViewKey prioritizes detail.viewKey > webView.viewKey > scope.viewKey and stays consistent across scope-change + same-tick state-change', () => {
+test('resolveStableViewKey prioritizes detail.viewKey > view.viewKey > scope.viewKey and stays consistent across scope-change + same-tick state-change', () => {
   const scope1 = { client: {}, features: {}, signal: new AbortController().signal, viewKey: 'connection-1' };
   const scope2 = { client: {}, features: {}, signal: new AbortController().signal, viewKey: 'connection-2' };
   const webConnected1 = {
+    webView: null,
+    pendingRevocation: false,
     identity: { status: 'signed-in', user: null, viewKey: 'identity-1', signal: new AbortController().signal },
     runtime: { status: 'connected', scope: scope1 },
     busy: 'none',
     issue: null,
-    pendingRevocation: false,
-    webView: { viewKey: 'web-a-1', scope: scope1 },
+    revoked: false,
+    view: { viewKey: 'web-a-1', scope: scope1 },
   };
   assert.equal(resolveStableViewKey('web-a-1', webConnected1, scope1), 'web-a-1');
   assert.equal(resolveShellViewKey(webConnected1), 'web-a-1');
@@ -48,11 +49,11 @@ test('resolveStableViewKey prioritizes detail.viewKey > webView.viewKey > scope.
   assert.equal(state.viewKey, 'web-a-1');
   assert.equal(state.revoked, false);
 
-  // Transient disconnect keeps retained: true and stable webView.viewKey
+  // Transient disconnect keeps retained: true and stable view.viewKey
   const webTransient = {
     ...webConnected1,
     runtime: { status: 'recovering' },
-    webView: { viewKey: 'web-a-1', scope: null },
+    view: { viewKey: 'web-a-1', scope: null },
   };
   state = reduceScopeChange(
     state,
@@ -71,11 +72,27 @@ test('resolveStableViewKey prioritizes detail.viewKey > webView.viewKey > scope.
   assert.equal(state.viewKey, 'web-a-1');
   assert.equal(state.scope, null);
 
+  const timedOut = {
+    ...webTransient,
+    runtime: { status: 'disconnected' },
+    issue: { area: 'runtime', reasonCode: 'DIRECT_CONNECTION_UNAVAILABLE', message: 'PC offline' },
+  };
+  state = reduceStateChange(state, timedOut, 'web');
+  assert.equal(state.retained, true);
+  assert.equal(state.viewKey, 'web-a-1');
+  assert.equal(state.scope, null);
+  assert.equal(initialScopeState(timedOut, 'web').retained, true);
+  assert.equal(initialScopeState(timedOut, 'mobile').retained, false);
+  const issue = { area: 'identity', reasonCode: 'NETWORK_ERROR', message: 'Try again' };
+  assert.equal(initialScopeState({ ...timedOut, issue }, 'web').retained, true);
+  assert.equal(initialScopeState({ ...webConnected1, issue }, 'web').scope, scope1);
+  assert.equal(initialScopeState({ ...timedOut, view: null, issue }, 'web').retained, false);
+
   // Reconnect with new connection-2 still keeps web-a-1 precedence
   const webConnected2 = {
     ...webConnected1,
     runtime: { status: 'connected', scope: scope2 },
-    webView: { viewKey: 'web-a-1', scope: scope2 },
+    view: { viewKey: 'web-a-1', scope: scope2 },
   };
   assert.equal(resolveShellViewKey(webConnected2), 'web-a-1');
   state = reduceScopeChange(
@@ -90,23 +107,27 @@ test('resolveStableViewKey prioritizes detail.viewKey > webView.viewKey > scope.
   const afterStateTick = reduceStateChange(state, webConnected2, 'web');
   assert.deepEqual(afterStateTick, state);
 
-  // Desktop (webView === null): scope-change + same-tick state-change agree on connection-1, never identity-1
+  // Desktop (scope-backed view): scope-change + same-tick state-change agree on connection-1, never identity-1
   const desktopConnected = {
+    webView: null,
+    pendingRevocation: false,
     identity: { status: 'signed-in', user: null, viewKey: 'identity-desktop', signal: new AbortController().signal },
     runtime: { status: 'connected', scope: scope1 },
     busy: 'none',
     issue: null,
-    pendingRevocation: false,
-    webView: null,
+    revoked: false,
+    view: { viewKey: scope1.viewKey, scope: scope1 },
   };
   const desktopFromScope = reduceScopeChange(
     initialScopeState({
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'checking' },
       runtime: { status: 'disconnected' },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: null,
+      revoked: false,
+      view: null,
     }, 'desktop'),
     { scope: scope1, viewKey: 'connection-1', retained: false, reason: 'connected' },
     desktopConnected,
@@ -118,7 +139,7 @@ test('resolveStableViewKey prioritizes detail.viewKey > webView.viewKey > scope.
   assert.deepEqual(desktopFromState, desktopFromScope);
 });
 
-test('all 6 revocation reason codes and pendingRevocation take precedence FIRST, and state-change-only explicit signed-out clears revocation lock', () => {
+test('Shell revocation take precedence FIRST, and state-change-only explicit signed-out clears revocation lock', () => {
   const expectedCodes = [
     'RUNTIME_CLIENT_SOURCE_PAUSED',
     'RUNTIME_CLIENT_NOT_ADMITTED',
@@ -127,30 +148,33 @@ test('all 6 revocation reason codes and pendingRevocation take precedence FIRST,
     'PRIMARY_RUNTIME_BINDING_CHANGED',
     'RUNTIME_CLIENT_SOURCE_CHANGED',
   ];
-  assert.equal(NIMI_REVOCATION_REASON_CODES.size, 6);
 
   const scope = { client: {}, features: {}, signal: new AbortController().signal, viewKey: 'connection-1' };
   const connectedState = reduceScopeChange(
     initialScopeState({
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'checking' },
       runtime: { status: 'disconnected' },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: null,
+      revoked: false,
+      view: null,
     }),
     { scope, viewKey: 'web-view-1', retained: false, reason: 'connected' },
   );
 
-  // Every single one of the 6 revocation codes must latch revoked=true even if runtime.reason === 'signed-out'
+  // Every single one of the Shell revocation must latch revoked=true even if runtime.reason === 'signed-out'
   for (const reasonCode of expectedCodes) {
     const snap = {
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'signed-out' },
       runtime: { status: 'disconnected', reason: 'signed-out' },
       busy: 'none',
       issue: { area: 'identity', message: 'revoked', reasonCode },
-      pendingRevocation: false,
-      webView: null,
+      revoked: true,
+      view: null,
     };
     assert.equal(isRevokedSnapshot(snap), true);
     const next = reduceStateChange(connectedState, snap, 'web');
@@ -161,14 +185,16 @@ test('all 6 revocation reason codes and pendingRevocation take precedence FIRST,
     assert.equal(initialScopeState(snap, 'web').revoked, true);
   }
 
-  // pendingRevocation: true ALSO takes precedence over runtime.reason === 'signed-out'
+  // revoked: true ALSO takes precedence over runtime.reason === 'signed-out'
   const failedSignOutSnap = {
+    webView: null,
+    pendingRevocation: false,
     identity: { status: 'signed-out' },
     runtime: { status: 'disconnected', reason: 'signed-out' },
     busy: 'none',
     issue: null,
-    pendingRevocation: true,
-    webView: null,
+    revoked: true,
+    view: null,
   };
   let state = reduceStateChange(connectedState, failedSignOutSnap, 'web');
   assert.equal(state.revoked, true);
@@ -178,27 +204,31 @@ test('all 6 revocation reason codes and pendingRevocation take precedence FIRST,
   state = reduceStateChange(
     state,
     {
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'signed-out' },
       runtime: { status: 'disconnected' },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: null,
+      revoked: false,
+      view: null,
     },
     'web',
   );
   assert.equal(state.revoked, true);
 
-  // nimi:state-change-only explicit signed-out clears revocation lock when pendingRevocation=false and no revocation issue
+  // nimi:state-change-only explicit signed-out clears revocation lock when revoked=false and no revocation issue
   state = reduceStateChange(
     state,
     {
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'signed-out' },
       runtime: { status: 'disconnected', reason: 'signed-out' },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: null,
+      revoked: false,
+      view: null,
     },
     'web',
   );
@@ -218,12 +248,14 @@ test('all 6 revocation reason codes and pendingRevocation take precedence FIRST,
   manualState = reduceStateChange(
     manualState,
     {
+      webView: null,
+      pendingRevocation: false,
       identity: { status: 'signed-out' },
       runtime: { status: 'disconnected', reason: 'signed-out' },
       busy: 'none',
       issue: null,
-      pendingRevocation: false,
-      webView: null,
+      revoked: false,
+      view: null,
     },
     'web',
   );
@@ -236,12 +268,14 @@ test('mobile carrier preserves session-changed background suspend and immediatel
   const scope1 = { client: {}, features: {}, signal: new AbortController().signal, viewKey: 'connection-m1' };
   const identity = { status: 'signed-in', user: null, viewKey: 'identity-m1', signal: new AbortController().signal };
   const connectedSnap = {
+    webView: null,
+    pendingRevocation: false,
     identity,
     runtime: { status: 'connected', scope: scope1 },
     busy: 'none',
     issue: null,
-    pendingRevocation: false,
-    webView: null,
+    revoked: false,
+    view: { viewKey: scope1.viewKey, scope: scope1 },
   };
 
   let state = initialScopeState(connectedSnap, 'mobile');
@@ -251,12 +285,14 @@ test('mobile carrier preserves session-changed background suspend and immediatel
 
   // Background suspend: signed-in, disconnected without reason, no issue -> preserves retained=true
   const suspendSnap = {
+    webView: null,
+    pendingRevocation: false,
     identity,
     runtime: { status: 'disconnected' },
     busy: 'none',
     issue: null,
-    pendingRevocation: false,
-    webView: null,
+    revoked: false,
+    view: null,
   };
   state = reduceScopeChange(
     state,
@@ -276,12 +312,14 @@ test('mobile carrier preserves session-changed background suspend and immediatel
 
   // Resuming (connecting) stays retained until fresh scope connects
   const connectingSnap = {
+    webView: null,
+    pendingRevocation: false,
     identity,
     runtime: { status: 'connecting', stage: 'connecting' },
     busy: 'none',
     issue: null,
-    pendingRevocation: false,
-    webView: null,
+    revoked: false,
+    view: null,
   };
   state = reduceStateChange(state, connectingSnap, 'mobile');
   assert.equal(state.retained, true);
@@ -291,23 +329,23 @@ test('mobile carrier preserves session-changed background suspend and immediatel
   const terminalSnapshots = [
     {
       name: 'manual-disconnect',
-      snap: { identity, runtime: { status: 'disconnected', reason: 'manual-disconnect' }, busy: 'none', issue: null, pendingRevocation: false, webView: null },
+      snap: { webView: null, pendingRevocation: false, identity, runtime: { status: 'disconnected', reason: 'manual-disconnect' }, busy: 'none', issue: null, revoked: false, view: null },
     },
     {
       name: 'signed-out',
-      snap: { identity: { status: 'signed-out' }, runtime: { status: 'disconnected', reason: 'signed-out' }, busy: 'none', issue: null, pendingRevocation: false, webView: null },
+      snap: { webView: null, pendingRevocation: false, identity: { status: 'signed-out' }, runtime: { status: 'disconnected', reason: 'signed-out' }, busy: 'none', issue: null, revoked: false, view: null },
     },
     {
       name: 'runtime unavailable',
-      snap: { identity, runtime: { status: 'unavailable' }, busy: 'none', issue: null, pendingRevocation: false, webView: null },
+      snap: { webView: null, pendingRevocation: false, identity, runtime: { status: 'unavailable' }, busy: 'none', issue: null, revoked: false, view: null },
     },
     {
       name: 'identity unavailable',
-      snap: { identity: { status: 'unavailable' }, runtime: { status: 'disconnected' }, busy: 'none', issue: null, pendingRevocation: false, webView: null },
+      snap: { webView: null, pendingRevocation: false, identity: { status: 'unavailable' }, runtime: { status: 'disconnected' }, busy: 'none', issue: null, revoked: false, view: null },
     },
     {
       name: 'snapshot.issue present',
-      snap: { identity, runtime: { status: 'disconnected' }, busy: 'none', issue: { area: 'runtime', message: 'offline', reasonCode: 'PRIMARY_RUNTIME_OFFLINE' }, pendingRevocation: false, webView: null },
+      snap: { webView: null, pendingRevocation: false, identity, runtime: { status: 'disconnected' }, busy: 'none', issue: { area: 'runtime', message: 'offline', reasonCode: 'PRIMARY_RUNTIME_OFFLINE' }, revoked: false, view: null },
     },
   ];
   for (const { name, snap } of terminalSnapshots) {
@@ -361,12 +399,14 @@ test('web guest public reference workspace enables exact citation navigation wit
     bootstrap: { value: { carrier: 'hosted-web', accessMode: 'guest-preview' }, configurable: true },
     snapshot: {
       value: {
+        webView: null,
+        pendingRevocation: false,
         identity: { status: 'signed-out' },
         runtime: { status: 'disconnected' },
         busy: 'none',
         issue: null,
-        pendingRevocation: false,
-        webView: null,
+        revoked: false,
+        view: null,
       },
       configurable: true,
     },
@@ -527,12 +567,14 @@ test('NimiShellProvider clears revocation latch and private settings on state-ch
 
   const scope = { client: {}, features: {}, signal: new AbortController().signal, viewKey: 'connection-1' };
   let currentSnapshot = {
+    webView: null,
+    pendingRevocation: false,
     identity: { status: 'signed-in', user: null, viewKey: 'identity-1', signal: new AbortController().signal },
     runtime: { status: 'connected', scope },
     busy: 'none',
     issue: null,
-    pendingRevocation: false,
-    webView: { viewKey: 'web-a-1', scope },
+    revoked: false,
+    view: { viewKey: 'web-a-1', scope },
   };
   const shellEl = document.querySelector('nimi-shell');
   Object.defineProperties(shellEl, {
@@ -564,12 +606,14 @@ test('NimiShellProvider clears revocation latch and private settings on state-ch
 
   // Revoke via nimi:revoked + state-change
   currentSnapshot = {
+    webView: null,
+    pendingRevocation: false,
     identity: { status: 'signed-out' },
     runtime: { status: 'disconnected' },
     busy: 'none',
     issue: { area: 'identity', message: 'paused', reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED' },
-    pendingRevocation: false,
-    webView: null,
+    revoked: true,
+    view: null,
   };
   await act(async () => {
     shellEl.dispatchEvent(new dom.window.CustomEvent('nimi:revoked', { detail: { reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED' } }));
@@ -581,12 +625,14 @@ test('NimiShellProvider clears revocation latch and private settings on state-ch
 
   // Explicit signed-out delivered ONLY via nimi:state-change (no nimi:scope-change) clears revocation lock
   currentSnapshot = {
+    webView: null,
+    pendingRevocation: false,
     identity: { status: 'signed-out' },
     runtime: { status: 'disconnected', reason: 'signed-out' },
     busy: 'none',
     issue: null,
-    pendingRevocation: false,
-    webView: null,
+    revoked: false,
+    view: null,
   };
   await act(async () => {
     shellEl.dispatchEvent(new dom.window.CustomEvent('nimi:state-change', { detail: { snapshot: currentSnapshot } }));
