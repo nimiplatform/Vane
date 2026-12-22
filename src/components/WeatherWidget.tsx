@@ -3,7 +3,7 @@ import { getMeasurementUnit } from '@/lib/config/clientRegistry';
 ('use client');
 
 import { Wind } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getApproxLocation } from '@/lib/actions';
 
 const WeatherWidget = () => {
@@ -59,29 +59,43 @@ const WeatherWidget = () => {
     return getApproxLocation();
   };
 
+  const requestController = useRef<AbortController | null>(null);
+
   const updateWeather = async () => {
+    requestController.current?.abort();
+    const controller = new AbortController();
+    requestController.current = controller;
     try {
       const location = await getLocation();
-      const value = await vane.weather({
-        lat: location.latitude,
-        lng: location.longitude,
-        measureUnit:
-          getMeasurementUnit() === 'imperial' ? 'Imperial' : 'Metric',
-      });
+      if (controller.signal.aborted) return;
+      const value = await vane.weather(
+        {
+          lat: location.latitude,
+          lng: location.longitude,
+          measureUnit:
+            getMeasurementUnit() === 'imperial' ? 'Imperial' : 'Metric',
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
       setData({ ...value, location: location.city });
       setError('');
     } catch (error) {
+      if (controller.signal.aborted) return;
       setError(error instanceof Error ? error.message : String(error));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
-    updateWeather();
-    const intervalId = setInterval(updateWeather, 30 * 1000);
-    return () => clearInterval(intervalId);
-  }, []);
+    void updateWeather();
+    const intervalId = setInterval(() => void updateWeather(), 30 * 1000);
+    return () => {
+      clearInterval(intervalId);
+      requestController.current?.abort();
+    };
+  }, [vane]);
 
   return (
     <div className="bg-light-secondary dark:bg-dark-secondary rounded-2xl border border-light-200 dark:border-dark-200 shadow-sm shadow-light-200/10 dark:shadow-black/25 flex flex-row items-center w-full h-24 min-h-[96px] max-h-[96px] px-3 py-2 gap-3">

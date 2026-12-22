@@ -71,7 +71,12 @@ export async function discover(topic: Topic, preview: boolean) {
 
   // Some configured engines ignore site: syntax; keep the intended publishers.
   return data.filter((item) => {
-    const url = new URL(item.url);
+    let url: URL;
+    try {
+      url = new URL(item.url);
+    } catch {
+      return false;
+    }
     return selectedTopic.links.some((site) => {
       const publisher = new URL(`https://${site}`);
       return (
@@ -271,8 +276,21 @@ export async function testSearchService(value: string) {
   url.searchParams.set('format', 'json');
   url.searchParams.set('q', 'SearxNG');
   const response = await fetchForVane(url);
-  const data = await response.json();
-  if (!Array.isArray(data.results))
+  let data: any;
+  try {
+    data = await response.json();
+  } catch {
     throw new Error('This address did not return SearxNG JSON search results.');
+  }
+  if (!data || !Array.isArray(data.results))
+    throw new Error('This address did not return SearxNG JSON search results.');
+  if (
+    data.results.length === 0 &&
+    Array.isArray(data.unresponsive_engines) &&
+    data.unresponsive_engines.length > 0
+  )
+    throw new Error(
+      'The search service returned no results and reported engine failures.',
+    );
   return { resultCount: data.results.length };
 }

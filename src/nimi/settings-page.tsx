@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { requireNimiRuntime } from '@nimiplatform/app-shell';
 import { useVane } from './client-context';
 import { defaultSettings, type VaneSettings } from './contracts';
 import { setClientSettings } from '../lib/config/clientRegistry';
@@ -9,22 +10,60 @@ const field =
 
 export default function SettingsPage() {
   const vane = useVane();
+  const isGuest = vane.kind === 'guest';
   const [params] = useSearchParams();
   const [section, setSection] = useState(params.get('section') === 'preferences' ? 'preferences' : 'search');
   const [settings, setSettings] = useState<VaneSettings>(defaultSettings);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isGuest);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
+    if (isGuest) {
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setLoading(true);
     void vane.settings
-      .get()
+      .get(controller.signal)
       .then((value) => {
+        if (controller.signal.aborted) return;
         setSettings(value);
         setClientSettings(value);
       })
-      .catch((error) => setMessage(error.message))
-      .finally(() => setLoading(false));
-  }, [vane]);
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setMessage(error instanceof Error ? error.message : String(error));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [vane, isGuest]);
+
+  if (isGuest) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-8 text-black/80 dark:text-white/80 space-y-4">
+        <h1 className="text-2xl font-semibold">Settings</h1>
+        <p className="text-sm text-black/70 dark:text-white/70">
+          Search services and research preferences are stored in your PC Vane workspace.
+        </p>
+        <button
+          type="button"
+          onClick={() =>
+            void requireNimiRuntime({
+              feature: 'PC workspace settings',
+              action: 'storage',
+            })
+          }
+          className="rounded-lg bg-[#24A0ED] px-4 py-2 text-sm text-white"
+        >
+          Connect PC workspace
+        </button>
+      </div>
+    );
+  }
 
   const save = async () => {
     setBusy(true);

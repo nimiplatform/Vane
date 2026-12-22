@@ -15,10 +15,15 @@ const NewsArticleWidget = () => {
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError(false);
+    setArticle(null);
     vane
-      .discover('tech', true)
+      .discover('tech', true, controller.signal)
       .then((blogs) => ({ blogs }))
       .then((data) => {
+        if (controller.signal.aborted) return;
         const articles = data.blogs;
         setArticle(
           articles[Math.floor(Math.random() * articles.length)] ?? null,
@@ -26,10 +31,12 @@ const NewsArticleWidget = () => {
         setLoading(false);
       })
       .catch(() => {
+        if (controller.signal.aborted) return;
         setError(true);
         setLoading(false);
       });
-  }, []);
+    return () => controller.abort();
+  }, [vane]);
 
   return (
     <div className="bg-light-secondary dark:bg-dark-secondary rounded-2xl border border-light-200 dark:border-dark-200 shadow-sm shadow-light-200/10 dark:shadow-black/25 flex flex-row items-stretch w-full h-24 min-h-[96px] max-h-[96px] p-0 overflow-hidden">

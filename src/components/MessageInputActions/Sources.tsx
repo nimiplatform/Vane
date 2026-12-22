@@ -1,5 +1,6 @@
 import { hasSearchService } from '@/lib/config/clientRegistry';
 import { useChat } from '@/lib/hooks/useChat';
+import { useVane } from '@/nimi/client-context';
 import {
   Popover,
   PopoverButton,
@@ -32,8 +33,10 @@ const sourcesList = [
 ];
 
 const Sources = () => {
+  const { kind } = useVane();
   const { sources, setSources } = useChat();
-  const canSearch = hasSearchService();
+  const isGuest = kind === 'guest';
+  const canSearch = !isGuest && hasSearchService();
 
   return (
     <Popover className="relative">
@@ -59,7 +62,13 @@ const Sources = () => {
                   transition={{ duration: 0.1, ease: 'easeOut' }}
                   className="origin-top-right flex flex-col bg-light-primary dark:bg-dark-primary border rounded-lg border-light-200 dark:border-dark-200 w-full p-1 max-h-[200px] md:max-h-none overflow-y-auto shadow-lg"
                 >
-                  {!canSearch && <p className="px-2 py-1 text-xs">For external sources, connect SearxNG in PC Vane settings. You can research uploaded documents here.</p>}
+                  {!canSearch && (
+                    <p className="px-2 py-1 text-xs">
+                      {isGuest
+                        ? 'Connect your PC Vane workspace to run private web or document searches.'
+                        : 'For external sources, connect SearxNG in PC Vane settings. You can research uploaded documents here.'}
+                    </p>
+                  )}
                   {sourcesList.map((source) => {
                     const selected = sources.includes(source.key);
                     return (

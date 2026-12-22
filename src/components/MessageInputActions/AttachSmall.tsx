@@ -1,4 +1,5 @@
 import { showUploadError, useDocumentSelection } from '@/nimi/document-selection';
+import { requireNimiRuntime } from '@nimiplatform/app-shell';
 import { useLocation } from 'react-router-dom';
 import { useVane } from '@/nimi/client-context';
 import {
@@ -8,7 +9,7 @@ import {
   Transition,
 } from '@headlessui/react';
 import { File, LoaderCircle, Paperclip, Plus, Trash } from 'lucide-react';
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useChat } from '@/lib/hooks/useChat';
 import { AnimatePresence } from 'motion/react';
 import { motion } from 'motion/react';
@@ -28,19 +29,39 @@ const AttachSmall = () => {
 
   const [loading, setLoading] = useState(false);
   const fileInputRef = useRef<any>(null);
+  const activeClientRef = useRef(vane);
+  const mountedRef = useRef(true);
+  activeClientRef.current = vane;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const picker = useDocumentSelection();
   const location = useLocation();
-  const choose = () =>
-    picker
-      ? picker.choose({
-          route: location.pathname,
-          scope: vane.scopeKey!,
-          workspace: vane.workspaceKey!,
-          attached: files,
-          sources,
-          mode: optimizationMode,
-        })
-      : fileInputRef.current.click();
+  const choose = () => {
+    if (vane.kind === 'guest') {
+      void requireNimiRuntime({
+        feature: 'Upload private documents',
+        action: 'ai',
+        slotId: 'embed',
+      });
+      return;
+    }
+    if (picker) {
+      picker.choose({
+        route: location.pathname,
+        scope: vane.scopeKey!,
+        workspace: vane.workspaceKey!,
+        attached: files,
+        sources,
+        mode: optimizationMode,
+      });
+      return;
+    }
+    fileInputRef.current?.click();
+  };
 
   const handleChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = e.target.files;
@@ -49,11 +70,13 @@ const AttachSmall = () => {
       return;
     }
 
+    const requestClient = vane;
     setLoading(true);
     setUploadingFiles(true);
 
     try {
-      const resData = { files: await vane.upload(Array.from(selectedFiles)) };
+      const resData = { files: await requestClient.upload(Array.from(selectedFiles)) };
+      if (!mountedRef.current || activeClientRef.current !== requestClient) return;
 
       setFiles([...files, ...resData.files]);
       setFileIds([
@@ -61,10 +84,14 @@ const AttachSmall = () => {
         ...resData.files.map((file: any) => file.fileId),
       ]);
     } catch (error) {
-      showUploadError(error);
+      if (mountedRef.current && activeClientRef.current === requestClient) {
+        showUploadError(error);
+      }
     } finally {
-      setLoading(false);
-      setUploadingFiles(false);
+      if (mountedRef.current && activeClientRef.current === requestClient) {
+        setLoading(false);
+        setUploadingFiles(false);
+      }
       e.target.value = '';
     }
   };

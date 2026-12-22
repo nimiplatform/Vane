@@ -1,11 +1,18 @@
-import { useEffect, useState, type SyntheticEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from 'sonner';
 import type { NimiAppScope } from '@nimiplatform/app-shell';
 import { VaneClientProvider, VaneRemoteScope, type VaneClient } from './nimi/client-context';
 import { createRemoteVane } from './nimi/remote-client';
-import { NimiShellProvider, useNimiShell } from './nimi/shell-context';
-import { setClientSettings } from './lib/config/clientRegistry';
+import { createGuestReferenceVane } from './nimi/guest-reference';
+import {
+  isRevokedSnapshot,
+  NimiShellProvider,
+  resolveShellScope,
+  resolveStableViewKey,
+  useNimiShell,
+} from './nimi/shell-context';
+import { resetClientSettings, setClientSettings } from './lib/config/clientRegistry';
 import ThemeProvider from './components/theme/Provider';
 import { Workspace } from './workspace';
 import { DocumentSelectionProvider } from './nimi/document-selection';
@@ -16,28 +23,43 @@ const lang = new URLSearchParams(location.search).get('lang');
 const zh = /^zh([-_]|$)/i.test(lang && /^(zh|en)([-_]|$)/i.test(lang) ? lang : navigator.language);
 document.documentElement.lang = zh ? 'zh' : 'en';
 
-function ConnectedWorkspace({ scope, mobile = false }: { scope: NimiAppScope | null; mobile?: boolean }) {
+function ConnectedWorkspace({ scope }: { scope: NimiAppScope | null }) {
   const [connection, setConnection] = useState<{ scope: NimiAppScope; client: VaneClient }>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const clientLifecycle = useRef<AbortController | null>(null);
+
   useEffect(() => {
     if (!scope) return;
-    let current = true;
+    const controller = new AbortController();
+    clientLifecycle.current?.abort();
+    clientLifecycle.current = controller;
     setError('');
-    void createRemoteVane(scope)
+    void createRemoteVane(scope, controller.signal)
       .then(async (client) => {
-        const settings = await client.settings.get();
-        if (current && !scope.signal.aborted) {
+        const settings = await client.settings.get(controller.signal);
+        if (!controller.signal.aborted && !scope.signal.aborted) {
           setClientSettings(settings);
           setConnection({ scope, client });
         }
       })
-      .catch((error) => {
-        if (current && !scope.signal.aborted)
-          setError(error instanceof Error ? error.message : String(error));
+      .catch((err) => {
+        if (!controller.signal.aborted && !scope.signal.aborted)
+          setError(err instanceof Error ? err.message : String(err));
       });
-    return () => { current = false; };
+    return () => {
+      controller.abort();
+      if (clientLifecycle.current === controller) clientLifecycle.current = null;
+    };
   }, [scope, attempt]);
+
+  useEffect(
+    () => () => {
+      clientLifecycle.current?.abort();
+      clientLifecycle.current = null;
+    },
+    [],
+  );
 
   const ready = !!scope && connection?.scope === scope && !scope.signal.aborted;
   const preventDisconnectedAction = (event: SyntheticEvent) => {
@@ -63,12 +85,7 @@ function ConnectedWorkspace({ scope, mobile = false }: { scope: NimiAppScope | n
         </p>
       )}
       {connection && (
-        <VaneRemoteScope.Provider value={mobile ? undefined : ready ? scope : null}>
-          {!ready && (
-            <p className="vane-note" role="status">
-              {zh ? '连接恢复前可以继续编辑草稿。' : 'You can keep editing your draft while the connection recovers.'}
-            </p>
-          )}
+        <VaneRemoteScope.Provider value={ready ? scope : null}>
           <div onClickCapture={preventDisconnectedAction}>
             <VaneClientProvider client={connection.client}>
               <Workspace key={connection.client.workspaceKey} />
@@ -80,20 +97,76 @@ function ConnectedWorkspace({ scope, mobile = false }: { scope: NimiAppScope | n
   );
 }
 
-function Content({ mobile }: { mobile: boolean }) {
-  const { snapshot } = useNimiShell();
-  if (snapshot.identity.status !== 'signed-in') return null;
-  if (!mobile) {
-    if (!snapshot.webView) return null;
-    return <ConnectedWorkspace key={snapshot.webView.viewKey} scope={snapshot.webView.scope} />;
-  }
+function GuestWorkspace() {
+  const guestClient = useMemo(() => createGuestReferenceVane(), []);
   return (
-    <DocumentSelectionProvider key={snapshot.identity.viewKey} signal={snapshot.identity.signal}>
-      {snapshot.runtime.status === 'connected' ? (
-        <ConnectedWorkspace key={snapshot.runtime.scope.viewKey} scope={snapshot.runtime.scope} mobile />
-      ) : null}
-    </DocumentSelectionProvider>
+    <VaneClientProvider client={guestClient}>
+      <Workspace key={guestClient.workspaceKey} />
+    </VaneClientProvider>
   );
+}
+
+export function RemoteContent({ mobile }: { mobile: boolean }) {
+  const { snapshot, viewKey, scope, retained, revoked } = useNimiShell();
+
+  const isRevoked = revoked || isRevokedSnapshot(snapshot);
+  const isUnavailable =
+    snapshot.identity.status === 'unavailable' ||
+    snapshot.runtime.status === 'unavailable' ||
+    snapshot.issue !== null;
+  const activeScope = isRevoked || isUnavailable ? null : scope ?? resolveShellScope(snapshot);
+  const activeViewKey =
+    isRevoked || isUnavailable ? null : resolveStableViewKey(viewKey, snapshot, activeScope);
+
+  useEffect(() => {
+    if (isRevoked || snapshot.identity.status !== 'signed-in' || (!retained && activeScope === null)) {
+      resetClientSettings();
+    }
+  }, [isRevoked, snapshot.identity.status, retained, activeScope]);
+
+  if (isRevoked) return null;
+
+  if (snapshot.identity.status === 'signed-in') {
+    if (!mobile) {
+      if (activeViewKey && (activeScope !== null || retained)) {
+        return <ConnectedWorkspace key={activeViewKey} scope={activeScope} />;
+      }
+      if (
+        !isUnavailable &&
+        (snapshot.runtime.status === 'connecting' || snapshot.runtime.status === 'recovering')
+      ) {
+        return (
+          <p className="vane-connect" role="status">
+            {zh ? '正在打开 PC 研究库…' : 'Opening your PC research library…'}
+          </p>
+        );
+      }
+      return <GuestWorkspace />;
+    }
+
+    if (activeScope !== null || (retained && !isUnavailable)) {
+      return (
+        <DocumentSelectionProvider key={snapshot.identity.viewKey} signal={snapshot.identity.signal}>
+          <ConnectedWorkspace key={snapshot.identity.viewKey} scope={activeScope} />
+        </DocumentSelectionProvider>
+      );
+    }
+    if (
+      !isUnavailable &&
+      (snapshot.runtime.status === 'connecting' || snapshot.runtime.status === 'recovering')
+    ) {
+      return (
+        <DocumentSelectionProvider key={snapshot.identity.viewKey} signal={snapshot.identity.signal}>
+          <p className="vane-connect" role="status">
+            {zh ? '正在打开 PC 研究库…' : 'Opening your PC research library…'}
+          </p>
+        </DocumentSelectionProvider>
+      );
+    }
+    return <GuestWorkspace />;
+  }
+
+  return <GuestWorkspace />;
 }
 
 export function mountRemoteVane(mobile = false, onDispose?: () => void) {
@@ -101,8 +174,8 @@ export function mountRemoteVane(mobile = false, onDispose?: () => void) {
   const root = createRoot(document.getElementById('root')!);
   root.render(
     <ThemeProvider followSystem={!mobile}>
-      <NimiShellProvider>
-        <Content mobile={mobile} />
+      <NimiShellProvider carrier={mobile ? 'mobile' : 'web'}>
+        <RemoteContent mobile={mobile} />
         <Toaster />
       </NimiShellProvider>
     </ThemeProvider>,

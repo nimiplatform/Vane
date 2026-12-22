@@ -2,7 +2,7 @@ import { useVane } from '@/nimi/client-context';
 import { toast } from 'sonner';
 /* eslint-disable @next/next/no-img-element */
 import { PlayCircle, PlayIcon, PlusIcon, VideoIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Lightbox, { GenericSlide, VideoSlide } from 'yet-another-react-lightbox';
 import 'yet-another-react-lightbox/styles.css';
 import { Message } from './ChatWindow';
@@ -42,6 +42,19 @@ const Searchvideos = ({
   const [slides, setSlides] = useState<VideoSlide[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const videoRefs = useRef<(HTMLIFrameElement | null)[]>([]);
+  const requestController = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    requestController.current?.abort();
+    setVideos(null);
+    setSlides([]);
+    setLoading(false);
+    setOpen(false);
+    setCurrentIndex(0);
+    return () => {
+      requestController.current?.abort();
+    };
+  }, [vane, messageId]);
 
   return (
     <>
@@ -49,10 +62,14 @@ const Searchvideos = ({
         <button
           id={`search-videos-${messageId}`}
           onClick={async () => {
+            requestController.current?.abort();
+            const controller = new AbortController();
+            requestController.current = controller;
             setLoading(true);
 
             try {
-              const videos = await vane.videos(query, chatHistory);
+              const videos = await vane.videos(query, chatHistory, controller.signal);
+              if (controller.signal.aborted) return;
               setVideos(videos);
               setSlides(
                 videos.map((video: Video) => {
@@ -64,11 +81,13 @@ const Searchvideos = ({
                 }),
               );
             } catch (error) {
-              toast.error(
-                error instanceof Error ? error.message : String(error),
-              );
+              if (!controller.signal.aborted) {
+                toast.error(
+                  error instanceof Error ? error.message : String(error),
+                );
+              }
             } finally {
-              setLoading(false);
+              if (!controller.signal.aborted) setLoading(false);
             }
           }}
           className="border border-dashed border-light-200 dark:border-dark-200 hover:bg-light-200 dark:hover:bg-dark-200 active:scale-95 duration-200 transition px-4 py-2 flex flex-row items-center justify-between rounded-lg dark:text-white text-sm w-full"

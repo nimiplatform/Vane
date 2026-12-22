@@ -10,6 +10,29 @@ import type {
   VaneSettings,
 } from './contracts';
 
+function withAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    void promise.catch(() => undefined);
+    return Promise.reject(signal.reason ?? new DOMException('The operation was aborted.', 'AbortError'));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () =>
+      reject(signal.reason ?? new DOMException('The operation was aborted.', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    void promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 // Never rebind this promise in the same document. Host invalidation reloads
 // the document, so a late file-read or callback retains its old view context.
 const context = invokeBridge('vane.initialize', {}).then((value) => {
@@ -18,11 +41,17 @@ const context = invokeBridge('vane.initialize', {}).then((value) => {
     throw new Error('Vane Host did not supply a view context.');
   return id;
 });
-async function call<T>(command: string, input: unknown): Promise<T> {
-  return invokeBridge(`vane.${command}`, {
-    contextId: await context,
-    input,
-  }) as Promise<T>;
+async function call<T>(command: string, input: unknown, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted();
+  const contextId = await withAbort(context, signal);
+  signal?.throwIfAborted();
+  return withAbort(
+    invokeBridge(`vane.${command}`, {
+      contextId,
+      input,
+    }) as Promise<T>,
+    signal,
+  );
 }
 async function observe(
   runId: string,
@@ -43,20 +72,21 @@ async function observe(
 export const vane = {
   ready: () => context,
   aiConfig: {
-    get: () => call<NimiAIConfigSnapshot>('settings.aiConfig.get', {}),
+    get: (signal?: AbortSignal) => call<NimiAIConfigSnapshot>('settings.aiConfig.get', {}, signal),
   },
   settings: {
-    get: () => call<VaneSettings>('settings.get', {}),
+    get: (signal?: AbortSignal) => call<VaneSettings>('settings.get', {}, signal),
     save: (value: VaneSettings) => call<VaneSettings>('settings.save', value),
     testSearch: (url: string) =>
       call<{ resultCount: number }>('settings.testSearch', { url }),
   },
   chats: {
-    list: () => call<ChatRecord[]>('chats.list', {}),
-    get: (chatId: string) =>
+    list: (signal?: AbortSignal) => call<ChatRecord[]>('chats.list', {}, signal),
+    get: (chatId: string, signal?: AbortSignal) =>
       call<{ chat: ChatRecord; messages: ResearchMessage[] } | null>(
         'chats.get',
         { chatId },
+        signal,
       ),
     delete: (chatId: string) =>
       call<{ deleted: true }>('chats.delete', { chatId }),
@@ -72,19 +102,22 @@ export const vane = {
     );
     return uploadedFiles(await call<UploadResult>('files.upload', { files: inputs }));
   },
-  suggestions: (chatHistory: [string, string][]) =>
-    call<string[]>('suggestions', { chatHistory }),
-  images: (query: string, chatHistory: [string, string][]) =>
-    call<any[]>('images', { query, chatHistory }),
-  videos: (query: string, chatHistory: [string, string][]) =>
-    call<any[]>('videos', { query, chatHistory }),
-  discover: (topic = 'tech', preview = false) =>
-    call<any[]>('discover', { topic, preview }),
-  weather: (input: {
-    lat: number;
-    lng: number;
-    measureUnit: 'Metric' | 'Imperial';
-  }) => call<any>('weather', input),
+  suggestions: (chatHistory: [string, string][], signal?: AbortSignal) =>
+    call<string[]>('suggestions', { chatHistory }, signal),
+  images: (query: string, chatHistory: [string, string][], signal?: AbortSignal) =>
+    call<any[]>('images', { query, chatHistory }, signal),
+  videos: (query: string, chatHistory: [string, string][], signal?: AbortSignal) =>
+    call<any[]>('videos', { query, chatHistory }, signal),
+  discover: (topic = 'tech', preview = false, signal?: AbortSignal) =>
+    call<any[]>('discover', { topic, preview }, signal),
+  weather: (
+    input: {
+      lat: number;
+      lng: number;
+      measureUnit: 'Metric' | 'Imperial';
+    },
+    signal?: AbortSignal,
+  ) => call<any>('weather', input, signal),
   research: {
     async start(
       input: ResearchStart,

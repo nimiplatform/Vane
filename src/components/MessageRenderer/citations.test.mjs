@@ -86,3 +86,43 @@ test('citation URLs are React values rather than interpolated HTML', () => {
   assert.equal(body.querySelectorAll('citation').length, 0);
   assert.equal(body.querySelector('a').textContent, '1');
 });
+
+test('document page citations preserve exact page URLs and accessible page labels', () => {
+  const paginatedSources = [
+    {
+      metadata: {
+        fileName: 'field-note.pdf',
+        title: 'field-note.pdf (p. 2)',
+        url: 'file_id://doc-1#page=2',
+        pageNumber: 2,
+      },
+    },
+    {
+      metadata: {
+        fileName: 'field-note.pdf',
+        title: 'field-note.pdf (p. 5)',
+        url: 'file_id://doc-1#page=5',
+        pageNumber: 5,
+      },
+    },
+  ];
+  const body = render('Opening time [1] and copper kite [2].', paginatedSources);
+  const links = [...body.querySelectorAll('a')];
+  assert.equal(links.length, 2);
+  assert.equal(links[0].getAttribute('href'), 'file_id://doc-1#page=2');
+  assert.equal(links[0].getAttribute('aria-label'), 'Open source 1: field-note.pdf (page 2)');
+  assert.equal(links[1].getAttribute('href'), 'file_id://doc-1#page=5');
+  assert.equal(links[1].getAttribute('aria-label'), 'Open source 2: field-note.pdf (page 5)');
+});
+
+test('non-http and non-file_id citation URLs are rejected instead of rendered as links', () => {
+  const unsafeSources = [
+    { metadata: { title: 'Bad JS', url: 'javascript:alert(1)' } },
+    { metadata: { title: 'Bad Data', url: 'data:text/html,<b>x</b>' } },
+    { metadata: { title: 'Valid HTTPS', url: 'https://example.com/spec#section-2' } },
+  ];
+  const body = render('Unsafe [1][2] and valid [3].', unsafeSources);
+  const links = [...body.querySelectorAll('a')];
+  assert.equal(links.length, 1);
+  assert.equal(links[0].getAttribute('href'), 'https://example.com/spec#section-2');
+});

@@ -26,7 +26,10 @@ import SearchVideos from './SearchVideos';
 import { useSpeech } from 'react-text-to-speech';
 import ThinkBox from './ThinkBox';
 import { useChat, Section } from '@/lib/hooks/useChat';
-import { createCitationRenderRule } from './MessageRenderer/citations';
+import {
+  createCitationRenderRule,
+  sourcePageNumber,
+} from './MessageRenderer/citations';
 import AssistantSteps from './AssistantSteps';
 import { ResearchBlock, type Chunk } from '@/lib/types';
 import Renderer from './Widgets/Renderer';
@@ -65,11 +68,12 @@ const MessageBox = ({
     chatHistory,
   } = useChat();
 
-  const { permittedOperations } = useVane();
+  const { kind, permittedOperations } = useVane();
+  const isGuest = kind === 'guest';
   const { shell } = useNimiShell();
   const action = modelAction(section.message.issue);
-  const imagesAvailable = hasSearchService() && (permittedOperations?.includes('images') ?? true);
-  const videosAvailable = hasSearchService() && (permittedOperations?.includes('videos') ?? true);
+  const imagesAvailable = !isGuest && hasSearchService() && (permittedOperations?.includes('images') ?? true);
+  const videosAvailable = !isGuest && hasSearchService() && (permittedOperations?.includes('videos') ?? true);
   const parsedMessage = section.parsedTextBlocks.join('\n\n');
   const speechMessage = section.speechMessage || '';
   const thinkingEnded = section.thinkingEnded;
@@ -81,10 +85,15 @@ const MessageBox = ({
 
   const sources = sourceBlocks.flatMap((block) => block.data);
   const [fileSource, setFileSource] = useState<Chunk | null>(null);
-  const openFile = (url: string) =>
+  const openFile = (url: string, index?: number) =>
     setFileSource(
-      sources.find((source) => source.metadata.url === url) ?? null,
+      (index !== undefined && sources[index]?.metadata.url === url
+        ? sources[index]
+        : undefined) ??
+        sources.find((source) => source.metadata.url === url) ??
+        null,
     );
+  const fileSourcePage = fileSource ? sourcePageNumber(fileSource.metadata) : undefined;
 
   const hasContent = section.parsedTextBlocks.length > 0;
 
@@ -125,10 +134,12 @@ const MessageBox = ({
         <div className="fixed inset-0 overflow-y-auto p-4 flex items-center justify-center">
           <DialogPanel className="w-full max-w-2xl rounded-2xl border border-light-200 dark:border-dark-200 bg-light-primary dark:bg-dark-primary p-6 text-black dark:text-white shadow-xl">
             <DialogTitle className="text-lg font-semibold">
-              {fileSource?.metadata.title}
+              {fileSource?.metadata.fileName || fileSource?.metadata.title}
             </DialogTitle>
             <p className="mt-2 text-sm text-black/60 dark:text-white/60">
-              Passages retrieved from your uploaded document.
+              {fileSourcePage
+                ? `Page ${fileSourcePage} — Passages retrieved from ${isGuest ? 'this public reference document' : 'your uploaded document'}.`
+                : `Passages retrieved from ${isGuest ? 'this public reference document' : 'your uploaded document'}.`}
             </p>
             <div className="my-5 max-h-[60vh] overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed">
               {fileSource?.content}
@@ -161,7 +172,11 @@ const MessageBox = ({
                   Sources
                 </h3>
               </div>
-              <MessageSources sources={sources} onOpenFile={openFile} />
+              <MessageSources
+                sources={sources}
+                onOpenFile={openFile}
+                isGuest={isGuest}
+              />
             </div>
           )}
 

@@ -53,8 +53,10 @@ const MessageInput = () => {
       onSubmit={(event) => {
         event.preventDefault();
         if (disconnected || loading || uploadingFiles || !message.trim()) return;
-        void sendMessage(message);
-        setMessage('');
+        const draft = message;
+        void sendMessage(draft).then((started) => {
+          if (started) setMessage('');
+        });
       }}
       className={cn(
         'relative bg-light-secondary dark:bg-dark-secondary p-4 flex items-center overflow-visible border border-light-200 dark:border-dark-200 shadow-sm shadow-light-200/10 dark:shadow-black/20 transition-all duration-200 focus-within:border-light-300 dark:focus-within:border-dark-300',

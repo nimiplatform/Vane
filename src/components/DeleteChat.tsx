@@ -9,7 +9,7 @@ import {
   Transition,
   TransitionChild,
 } from '@headlessui/react';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Chat } from '@/app/library/page';
 
@@ -25,13 +25,24 @@ const DeleteChat = ({
   redirect?: boolean;
 }) => {
   const vane = useVane();
+  const activeClientRef = useRef(vane);
+  const mountedRef = useRef(true);
+  activeClientRef.current = vane;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [confirmationDialogOpen, setConfirmationDialogOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleDelete = async () => {
+    const requestClient = vane;
     setLoading(true);
     try {
-      await vane.chats.delete(chatId);
+      await requestClient.chats.delete(chatId);
+      if (!mountedRef.current || activeClientRef.current !== requestClient) return;
 
       const newChats = chats.filter((chat) => chat.id !== chatId);
 
@@ -41,10 +52,14 @@ const DeleteChat = ({
         window.location.hash = '/';
       }
     } catch (err: any) {
-      toast.error(err.message);
+      if (mountedRef.current && activeClientRef.current === requestClient) {
+        toast.error(err.message);
+      }
     } finally {
-      setConfirmationDialogOpen(false);
-      setLoading(false);
+      if (mountedRef.current && activeClientRef.current === requestClient) {
+        setConfirmationDialogOpen(false);
+        setLoading(false);
+      }
     }
   };
 

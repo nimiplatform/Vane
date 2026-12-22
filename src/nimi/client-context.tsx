@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { NimiAppScope } from '@nimiplatform/app-shell';
 import type { vane } from './client';
 export type VaneClient = typeof vane & {
-  kind: 'desktop' | 'web';
+  kind: 'desktop' | 'web' | 'guest';
   readonly scopeKey?: string;
   readonly workspaceKey?: string;
   readonly permittedOperations?: readonly string[];

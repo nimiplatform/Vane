@@ -48,12 +48,21 @@ export const searchSearxng = async (
     });
 
     if (!res.ok) {
-      throw new Error(`SearXNG error: ${res.statusText}`);
+      throw new Error(
+        `SearXNG error (${res.status}${res.statusText ? ` ${res.statusText}` : ''})`,
+      );
     }
 
-    const data = await res.json();
+    let data: any;
+    try {
+      data = await res.json();
+    } catch {
+      throw new Error(
+        'The search service did not return SearxNG JSON results.',
+      );
+    }
 
-    if (!Array.isArray(data.results))
+    if (!data || !Array.isArray(data.results))
       throw new Error(
         'The search service did not return SearxNG JSON results.',
       );

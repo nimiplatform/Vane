@@ -1,8 +1,9 @@
 import { useVane } from '@/nimi/client-context';
+import { requireNimiRuntime } from '@nimiplatform/app-shell';
 ('use client');
 
 import { Globe2Icon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import SmallNewsCard from '@/components/Discover/SmallNewsCard';
@@ -40,29 +41,46 @@ const topics: { key: string; display: string }[] = [
 
 const Page = () => {
   const vane = useVane();
+  const isGuest = vane.kind === 'guest';
   const [discover, setDiscover] = useState<Discover[] | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isGuest);
   const [error, setError] = useState('');
   const [activeTopic, setActiveTopic] = useState<string>(topics[0].key);
 
+  const requestController = useRef<AbortController | null>(null);
+
   const fetchArticles = async (topic: string) => {
+    if (isGuest) return;
+    requestController.current?.abort();
+    const controller = new AbortController();
+    requestController.current = controller;
     setLoading(true);
     setError('');
     try {
-      const blogs = await vane.discover(topic);
-      setDiscover(blogs);
+      const blogs = await vane.discover(topic, false, controller.signal);
+      if (!controller.signal.aborted) setDiscover(blogs);
     } catch (err: any) {
+      if (controller.signal.aborted) return;
       console.error('Error fetching data:', err.message);
       setDiscover(null);
       setError(err.message);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchArticles(activeTopic);
-  }, [activeTopic]);
+    if (isGuest) {
+      setDiscover(null);
+      setError('');
+      setLoading(false);
+      return;
+    }
+    void fetchArticles(activeTopic);
+    return () => {
+      requestController.current?.abort();
+    };
+  }, [vane, isGuest, activeTopic]);
 
   return (
     <>
@@ -97,7 +115,25 @@ const Page = () => {
           </div>
         </div>
 
-        {loading ? (
+        {isGuest ? (
+          <div className="px-4 py-12 text-center text-sm space-y-3" role="status">
+            <p className="text-black/75 dark:text-white/75">
+              Live Discover feeds query the SearxNG service configured on your PC Vane workspace.
+            </p>
+            <button
+              type="button"
+              className="rounded-lg bg-[#24A0ED] px-4 py-2 text-sm text-white"
+              onClick={() =>
+                void requireNimiRuntime({
+                  feature: 'Web discovery',
+                  action: 'ai',
+                })
+              }
+            >
+              Connect PC workspace
+            </button>
+          </div>
+        ) : loading ? (
           <div className="flex flex-row items-center justify-center min-h-screen">
             <svg
               aria-hidden="true"

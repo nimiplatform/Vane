@@ -43,3 +43,53 @@ test('remote research and indexing preserve the structured embedding failure', a
   assert.deepEqual(updates[0].issue, issue);
   await assert.rejects(client.upload([new File(['hi'], 'note.txt', {type:'text/plain'})]), { issue });
 });
+
+test('switching library/account aborts in-flight queries and observers immediately', async () => {
+  const scopeController = new AbortController();
+  const lifecycleController = new AbortController();
+  const deferred = Promise.withResolvers();
+  let observedAfterStop = 0;
+  const client = await createRemoteVane(
+    {
+      signal: scopeController.signal,
+      viewKey: 'view-a',
+      client: {
+        integration: {
+          listCatalog: async () => [
+            {
+              integrationId: 'vane.research.v1',
+              available: true,
+              permittedOperations: ['chats.list', 'chats.get', 'research.read'],
+              targetRef: 'workspace-a',
+            },
+          ],
+          invoke: async ({ operation }) => {
+            if (operation === 'chats.list') return deferred.promise;
+            if (operation === 'research.read') {
+              return {
+                status: 'completed',
+                resultJson: JSON.stringify({
+                  ok: true,
+                  value: { updates: [{ type: 'block', block: { id: 'b1', type: 'text', data: 'partial' } }] },
+                }),
+              };
+            }
+            return { status: 'completed', resultJson: JSON.stringify({ ok: true, value: {} }) };
+          },
+        },
+      },
+    },
+    lifecycleController.signal,
+  );
+  const stop = await client.research.subscribe('run-1', () => {
+    observedAfterStop++;
+  });
+  assert.equal(observedAfterStop, 1);
+  stop();
+  const inflightList = client.chats.list();
+  lifecycleController.abort(new Error('Switched viewKey'));
+  await assert.rejects(inflightList, /Switched viewKey/);
+  deferred.resolve({ status: 'completed', resultJson: JSON.stringify({ ok: true, value: [{ id: 'stale' }] }) });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(observedAfterStop, 1);
+});

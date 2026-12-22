@@ -6,10 +6,11 @@ import { VANE_INTEGRATION } from './remote-contract';
 
 function active<T>(value: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
-    const abort = () => reject(signal.reason);
+    const abort = () =>
+      reject(signal.reason ?? new DOMException('The operation was aborted.', 'AbortError'));
     if (signal.aborted) {
       void value.catch(() => undefined);
-      reject(signal.reason);
+      abort();
       return;
     }
     signal.addEventListener('abort', abort, { once: true });
@@ -38,9 +39,13 @@ const encode = (bytes: Uint8Array) => {
 // @nimi-authority: rule.nimi.runtime.integration.uncertain-effect
 export async function createRemoteVane(
   scope: NimiAppScope,
+  lifecycleSignal?: AbortSignal,
 ): Promise<VaneClient> {
+  const clientSignal = lifecycleSignal
+    ? AbortSignal.any([scope.signal, lifecycleSignal])
+    : scope.signal;
   const api = scope.client.integration;
-  const rows = (await active(api.listCatalog(), scope.signal)).filter(
+  const rows = (await active(api.listCatalog(), clientSignal)).filter(
     (row) =>
       row.integrationId === VANE_INTEGRATION &&
       row.available &&
@@ -78,10 +83,15 @@ export async function createRemoteVane(
       );
     return envelope;
   }
-  async function call<T>(operation: string, input: unknown): Promise<T> {
+  async function call<T>(
+    operation: string,
+    input: unknown,
+    requestSignal?: AbortSignal,
+  ): Promise<T> {
     const signal = AbortSignal.any([
-      scope.signal,
+      clientSignal,
       AbortSignal.timeout(120_000),
+      ...(requestSignal ? [requestSignal] : []),
     ]);
     const envelope = await raw(operation, input, signal);
     if (!envelope.transfer) return envelope.value as T;
@@ -118,17 +128,21 @@ export async function createRemoteVane(
   ) {
     let stopped = false;
     let researchCompleteSeen = false;
+    const observeController = new AbortController();
+    const observeSignal = AbortSignal.any([clientSignal, observeController.signal]);
     const read = async () => {
       const snapshot = await call<{ updates: ResearchUpdate[] | null }>(
         'research.read',
         { runId },
+        observeController.signal,
       );
-      if (stopped) return true;
+      if (stopped || observeSignal.aborted) return true;
       if (!snapshot.updates)
         throw new Error(
           'This live research is no longer available. Reopen the saved chat; it will not be restarted.',
         );
       for (const item of snapshot.updates) {
+        if (stopped || observeSignal.aborted) return true;
         if (item.type === 'researchComplete') {
           if (researchCompleteSeen) continue;
           researchCompleteSeen = true;
@@ -140,15 +154,15 @@ export async function createRemoteVane(
       );
     };
     const done = await read();
-    if (!done)
+    if (!done && !stopped && !observeSignal.aborted)
       void (async () => {
         try {
-          while (!stopped) {
-            await pause(1500, scope.signal);
+          while (!stopped && !observeSignal.aborted) {
+            await pause(1500, observeSignal);
             if (await read()) return;
           }
         } catch (error) {
-          if (!stopped && !scope.signal.aborted)
+          if (!stopped && !observeSignal.aborted)
             listener({
               type: 'error',
               status: 'interrupted',
@@ -158,6 +172,7 @@ export async function createRemoteVane(
       })();
     return () => {
       stopped = true;
+      observeController.abort();
     };
   }
   return {
@@ -167,10 +182,14 @@ export async function createRemoteVane(
     permittedOperations: rows[0]!.permittedOperations,
     ready: async () => targetRef,
     aiConfig: {
-      get: () => scope.client.aiConfig.get({ slotId: 'main' }),
+      get: (requestSignal?: AbortSignal) =>
+        active(
+          scope.client.aiConfig.get({ slotId: 'main' }),
+          requestSignal ? AbortSignal.any([clientSignal, requestSignal]) : clientSignal,
+        ),
     },
     settings: {
-      get: () => call('settings.get', {}),
+      get: (requestSignal?: AbortSignal) => call('settings.get', {}, requestSignal),
       save: (settings) => {
         const { searxngURL, ...preferences } = settings;
         return call<VaneSettings>('settings.save', preferences);
@@ -182,8 +201,9 @@ export async function createRemoteVane(
       },
     },
     chats: {
-      list: () => call('chats.list', {}),
-      get: (chatId) => call('chats.get', { chatId }),
+      list: (requestSignal?: AbortSignal) => call('chats.list', {}, requestSignal),
+      get: (chatId, requestSignal?: AbortSignal) =>
+        call('chats.get', { chatId }, requestSignal),
       delete: (chatId) => call('chats.delete', { chatId }),
     },
     async upload(files) {
@@ -200,7 +220,7 @@ export async function createRemoteVane(
           size: file.size,
         });
         const bytes = new Uint8Array(await file.arrayBuffer());
-        scope.signal.throwIfAborted();
+        clientSignal.throwIfAborted();
         for (let offset = 0; offset < bytes.length; offset += 65536)
           await call('documents.upload', {
             action: 'append',
@@ -225,17 +245,21 @@ export async function createRemoteVane(
             const message = state.error || 'Document indexing failed.';
             throw state.issue ? new ModelFailure(message, state.issue) : new Error(message);
           }
-          await pause(1000, scope.signal);
+          await pause(1000, clientSignal);
         }
       }
       return result;
     },
-    suggestions: (chatHistory) => call('suggestions', { chatHistory }),
-    images: (query, chatHistory) => call('images', { query, chatHistory }),
-    videos: (query, chatHistory) => call('videos', { query, chatHistory }),
-    discover: (topic = 'tech', preview = false) =>
-      call('discover', { topic, preview }),
-    weather: (input) => call('weather', input),
+    suggestions: (chatHistory, requestSignal?: AbortSignal) =>
+      call('suggestions', { chatHistory }, requestSignal),
+    images: (query, chatHistory, requestSignal?: AbortSignal) =>
+      call('images', { query, chatHistory }, requestSignal),
+    videos: (query, chatHistory, requestSignal?: AbortSignal) =>
+      call('videos', { query, chatHistory }, requestSignal),
+    discover: (topic = 'tech', preview = false, requestSignal?: AbortSignal) =>
+      call('discover', { topic, preview }, requestSignal),
+    weather: (input, requestSignal?: AbortSignal) =>
+      call('weather', input, requestSignal),
     research: {
       start: async (input, listener) => {
         await call('research.start', input);

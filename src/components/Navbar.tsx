@@ -11,11 +11,13 @@ import {
 } from '@headlessui/react';
 import jsPDF from 'jspdf';
 import { useChat, Section } from '@/lib/hooks/useChat';
+import { useVane } from '@/nimi/client-context';
 import { SourceBlock } from '@/lib/types';
 import { Link } from 'react-router-dom';
 import { exportFile } from '@/nimi/export-file';
 import { toast } from 'sonner';
 import { markdownExportText } from './MessageRenderer/export-text';
+import { sourcePageNumber } from './MessageRenderer/citations';
 
 const exportAsMarkdown = (
   sections: Section[],
@@ -58,7 +60,8 @@ const exportAsMarkdown = (
       sourceResponseBlock.data.forEach((src: any, i: number) => {
         const url = src.metadata?.url || '';
         if (url.startsWith('file_id://')) {
-          md += `- [${i + 1}] ${src.metadata.fileName || src.metadata.title || 'Uploaded document'} (uploaded document)\n`;
+          const page = sourcePageNumber(src.metadata);
+          md += `- [${i + 1}] ${src.metadata.fileName || src.metadata.title || 'Uploaded document'} (${page ? `uploaded document, p. ${page}` : 'uploaded document'})\n`;
           if (src.content)
             md += `\n> ${String(src.content).replace(/\n/g, '\n> ')}\n\n`;
         } else md += `- [${i + 1}] [${url}](${url})\n`;
@@ -180,8 +183,9 @@ const exportAsPDF = (
             doc.addPage();
             y = 15;
           }
+          const page = sourcePageNumber(src.metadata);
           const sourceText = url.startsWith('file_id://')
-            ? `${src.metadata.fileName || src.metadata.title || 'Uploaded document'} (uploaded document)\n${src.content || ''}`
+            ? `${src.metadata.fileName || src.metadata.title || 'Uploaded document'} (${page ? `uploaded document, p. ${page}` : 'uploaded document'})\n${src.content || ''}`
             : url;
           for (const line of doc.splitTextToSize(
             `- [${i + 1}] ${sourceText}`,
@@ -211,6 +215,8 @@ const exportAsPDF = (
 };
 
 const Navbar = () => {
+  const { kind } = useVane();
+  const isGuest = kind === 'guest';
   const [title, setTitle] = useState<string>('');
   const [timeAgo, setTimeAgo] = useState<string>('');
   const [exporting, setExporting] = useState(false);
@@ -357,12 +363,14 @@ const Navbar = () => {
                 </PopoverPanel>
               </Transition>
             </Popover>
-            <DeleteChat
-              redirect
-              chatId={chatId!}
-              chats={[]}
-              setChats={() => {}}
-            />
+            {!isGuest && (
+              <DeleteChat
+                redirect
+                chatId={chatId!}
+                chats={[]}
+                setChats={() => {}}
+              />
+            )}
           </div>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { useVane } from '@/nimi/client-context';
+import { requireNimiRuntime } from '@nimiplatform/app-shell';
 import { toast } from 'sonner';
 'use client';
 
@@ -12,20 +13,31 @@ export type Chat = import('@/nimi/contracts').ChatRecord;
 
 const Page = () => {
   const vane = useVane();
+  const isGuest = vane.kind === 'guest';
   const [chats, setChats] = useState<Chat[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const controller = new AbortController();
     const fetchChats = async () => {
       setLoading(true);
+      setChats([]);
 
-      try { setChats(await vane.chats.list()); }
-      catch (error) { toast.error(error instanceof Error ? error.message : String(error)); }
-      setLoading(false);
+      try {
+        const items = await vane.chats.list(controller.signal);
+        if (!controller.signal.aborted) setChats(items);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          toast.error(error instanceof Error ? error.message : String(error));
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
     };
 
-    fetchChats();
-  }, []);
+    void fetchChats();
+    return () => controller.abort();
+  }, [vane]);
 
   return (
     <div>
@@ -41,7 +53,9 @@ const Page = () => {
                 Library
               </h1>
               <div className="px-2 text-sm text-black/60 dark:text-white/60 text-center lg:text-left">
-                Past chats, sources, and uploads.
+                {isGuest
+                  ? 'Public reference studies for citation navigation.'
+                  : 'Past chats, sources, and uploads.'}
               </div>
             </div>
           </div>
@@ -51,8 +65,24 @@ const Page = () => {
               <BookOpenText size={14} />
               {loading
                 ? 'Loading…'
-                : `${chats.length} ${chats.length === 1 ? 'chat' : 'chats'}`}
+                : isGuest
+                  ? `${chats.length} public ${chats.length === 1 ? 'study' : 'studies'}`
+                  : `${chats.length} ${chats.length === 1 ? 'chat' : 'chats'}`}
             </span>
+            {isGuest && (
+              <button
+                type="button"
+                onClick={() =>
+                  void requireNimiRuntime({
+                    feature: 'Private research library',
+                    action: 'storage',
+                  })
+                }
+                className="rounded-full border border-sky-500/40 px-3 py-1 text-xs text-sky-600 dark:text-sky-400 hover:bg-sky-500/10 transition-colors"
+              >
+                Open PC library
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -125,13 +155,15 @@ const Page = () => {
                     >
                       {chat.title}
                     </Link>
-                    <div className="pt-0.5 shrink-0">
-                      <DeleteChat
-                        chatId={chat.id}
-                        chats={chats}
-                        setChats={setChats}
-                      />
-                    </div>
+                    {!isGuest && (
+                      <div className="pt-0.5 shrink-0">
+                        <DeleteChat
+                          chatId={chat.id}
+                          chats={chats}
+                          setChats={setChats}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-black/70 dark:text-white/70">

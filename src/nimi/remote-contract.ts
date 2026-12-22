@@ -175,7 +175,7 @@ export const remoteDescriptors = VANE_OPERATIONS.map(
       type: 'object',
       additionalProperties: true,
     }),
-    supportsCancel: false,
-    retryPolicy: 'none',
+    supportsCancel: false as const,
+    retryPolicy: 'none' as const,
   }),
 );

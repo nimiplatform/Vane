@@ -2,7 +2,7 @@ import { useVane } from '@/nimi/client-context';
 import { toast } from 'sonner';
 /* eslint-disable @next/next/no-img-element */
 import { ImagesIcon, PlusIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Lightbox from 'yet-another-react-lightbox';
 import 'yet-another-react-lightbox/styles.css';
 import { Message } from './ChatWindow';
@@ -27,6 +27,18 @@ const SearchImages = ({
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [slides, setSlides] = useState<any[]>([]);
+  const requestController = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    requestController.current?.abort();
+    setImages(null);
+    setSlides([]);
+    setLoading(false);
+    setOpen(false);
+    return () => {
+      requestController.current?.abort();
+    };
+  }, [vane, messageId]);
 
   return (
     <>
@@ -34,20 +46,29 @@ const SearchImages = ({
         <button
           id={`search-images-${messageId}`}
           onClick={async () => {
+            requestController.current?.abort();
+            const controller = new AbortController();
+            requestController.current = controller;
             setLoading(true);
 
             try {
-            const images = await vane.images(query, chatHistory);
-            setImages(images);
-            setSlides(
-              images.map((image: Image) => {
-                return {
-                  src: image.img_src,
-                };
-              }),
-            );
-            } catch (error) { toast.error(error instanceof Error ? error.message : String(error)); }
-            finally { setLoading(false); }
+              const images = await vane.images(query, chatHistory, controller.signal);
+              if (controller.signal.aborted) return;
+              setImages(images);
+              setSlides(
+                images.map((image: Image) => {
+                  return {
+                    src: image.img_src,
+                  };
+                }),
+              );
+            } catch (error) {
+              if (!controller.signal.aborted) {
+                toast.error(error instanceof Error ? error.message : String(error));
+              }
+            } finally {
+              if (!controller.signal.aborted) setLoading(false);
+            }
           }}
           className="border border-dashed border-light-200 dark:border-dark-200 hover:bg-light-200 dark:hover:bg-dark-200 active:scale-95 duration-200 transition px-4 py-2 flex flex-row items-center justify-between rounded-lg dark:text-white text-sm w-full"
         >

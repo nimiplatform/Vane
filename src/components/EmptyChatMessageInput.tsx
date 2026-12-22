@@ -21,15 +21,17 @@ const EmptyChatMessageInput = () => {
 
   useEffect(() => {
     setIncompatible(false);
-    if (disconnected) return;
-    let active = true;
-    void vane.aiConfig.get().then(({ effectiveSelections }) => {
+    if (disconnected || vane.kind === 'guest') return;
+    const controller = new AbortController();
+    void vane.aiConfig.get(controller.signal).then(({ effectiveSelections }) => {
       const profile = effectiveSelections.find(row => row.capabilityContract === 'text.generate')?.capabilityProfile?.detail;
-      if (active) setIncompatible(profile?.oneofKind === 'text' && profile.text.structuredOutput?.strictJsonSchemaSync === false);
+      if (!controller.signal.aborted) {
+        setIncompatible(profile?.oneofKind === 'text' && profile.text.structuredOutput?.strictJsonSchemaSync === false);
+      }
     }).catch(() => {
       // A failed preview leaves the authoritative check to the research request.
     });
-    return () => { active = false; };
+    return () => { controller.abort(); };
   }, [vane, slotVersion, disconnected]);
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -63,8 +65,10 @@ const EmptyChatMessageInput = () => {
       onSubmit={(event) => {
         event.preventDefault();
         if (disconnected || loading || uploadingFiles || !message.trim()) return;
-        void sendMessage(message);
-        setMessage('');
+        const draft = message;
+        void sendMessage(draft).then((started) => {
+          if (started) setMessage('');
+        });
       }}
       className="w-full"
     >

@@ -10,7 +10,7 @@ import type { VaneFile } from '../../nimi/contracts';
 
 const supported = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain'] as const;
 export type UploadedDocument = VaneFile & { mimeType: string; uploadedAt: string; sourcePath: string; chunkPaths: string[]; embeddingSpaceId: string };
-type StoredChunk = { content: string; embedding: number[] };
+export type StoredChunk = { content: string; embedding: number[]; pageNumber?: number };
 export type FileInput = { fileName: string; mimeType: string; bytes: Uint8Array };
 
 class UploadManager {
@@ -26,14 +26,27 @@ class UploadManager {
     return parts.flat();
   }
 
-  private async extract(bytes: Uint8Array, mimeType: string): Promise<string> {
-    if (mimeType === 'text/plain') return new TextDecoder().decode(bytes);
-    if (mimeType === 'application/pdf') {
-      const parser = new PDFParse({ data: bytes, CanvasFactory });
-      try { return (await parser.getText()).text; }
-      finally { await parser.destroy(); }
+  private async extractPages(
+    bytes: Uint8Array,
+    mimeType: string,
+  ): Promise<{ text: string; pageNumber?: number }[]> {
+    if (mimeType === 'text/plain') {
+      return [{ text: new TextDecoder().decode(bytes) }];
     }
-    return (await officeParser.parseOffice(Buffer.from(bytes))).toText();
+    if (mimeType === 'application/pdf') {
+      const parser = new PDFParse({ data: bytes.slice(), CanvasFactory });
+      try {
+        const result = await parser.getText();
+        const pages = (result.pages ?? [])
+          .map((page) => ({ text: page.text, pageNumber: page.num }))
+          .filter((page) => page.text.trim());
+        if (pages.length > 0) return pages;
+        return [{ text: result.text }];
+      } finally {
+        await parser.destroy();
+      }
+    }
+    return [{ text: (await officeParser.parseOffice(Buffer.from(bytes))).toText() }];
   }
 
   async processFiles(files: FileInput[]): Promise<VaneFile[]> {
@@ -45,15 +58,32 @@ class UploadManager {
       const fileId = randomUUID();
       const fileExtension = input.mimeType === 'application/pdf' ? 'pdf' : input.mimeType === 'text/plain' ? 'txt' : 'docx';
       const sourcePath = `uploads/${fileId}/source.${fileExtension}`;
-      const texts = splitText(await this.extract(input.bytes, input.mimeType), 512, 128).filter((text) => text.trim());
-      if (!texts.length) throw new Error(`${input.fileName} contains no readable text.`);
+      const segments = (await this.extractPages(input.bytes, input.mimeType)).flatMap((page) =>
+        splitText(page.text, 512, 128)
+          .filter((text) => text.trim())
+          .map((content) => ({
+            content,
+            ...(page.pageNumber !== undefined ? { pageNumber: page.pageNumber } : {}),
+          })),
+      );
+      if (!segments.length) throw new Error(`${input.fileName} contains no readable text.`);
       await whileVaneActive(({ services }) => services.storage.assets.write({ relativePath: sourcePath, body: input.bytes, mediaType: input.mimeType }));
       const chunkPaths: string[] = [];
-      for (let start = 0; start < texts.length; start += 128) {
-        const part = texts.slice(start, start + 128);
-        const vectors = await this.params.embeddingModel.embedText(part, 'retrieval-document');
+      for (let start = 0; start < segments.length; start += 128) {
+        const part = segments.slice(start, start + 128);
+        const vectors = await this.params.embeddingModel.embedText(
+          part.map((segment) => segment.content),
+          'retrieval-document',
+        );
         const chunkPath = `uploads/${fileId}/chunks-${start / 128}.json`;
-        await writeAssetJson(chunkPath, part.map((content, index) => ({ content, embedding: vectors[index] })));
+        await writeAssetJson(
+          chunkPath,
+          part.map((segment, index) => ({
+            content: segment.content,
+            embedding: vectors[index],
+            ...(segment.pageNumber !== undefined ? { pageNumber: segment.pageNumber } : {}),
+          })),
+        );
         chunkPaths.push(chunkPath);
       }
       const embeddingSpaceId = this.params.embeddingModel.spaceId;

@@ -10,8 +10,10 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { applyPatch } from 'rfc6902';
+import { requireNimiRuntime } from '@nimiplatform/app-shell';
 import { hasSearchService } from '@/lib/config/clientRegistry';
 import { useRemoteScope, useVane } from '@/nimi/client-context';
+import { isGuestSampleChatId } from '@/nimi/guest-reference';
 import type {
   ResearchMessage as Message,
   ResearchUpdate,
@@ -57,7 +59,7 @@ type ChatContext = {
     message: string,
     messageId?: string,
     rewrite?: boolean,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   rewrite: (id: string) => void;
   cancel: () => Promise<void>;
 };
@@ -96,6 +98,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [messageAppeared, setMessageAppeared] = useState(false);
   const loadedClient = useRef(vane);
   const observer = useRef<(() => void) | null>(null);
+  const viewController = useRef<AbortController | null>(null);
   const view = useRef(0);
   const starting = useRef(false);
   const unconfirmed = useRef<string | null>(null);
@@ -205,16 +208,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         ),
       );
       if (data.type === 'messageEnd') {
+        const signal = viewController.current?.signal;
         void vane.chats
-          .get(chatIdRef.current)
+          .get(chatIdRef.current, signal)
           .then((saved) => {
-            if (generation !== view.current || !saved) return;
+            if (generation !== view.current || signal?.aborted || !saved) return;
             setMessages(saved.messages);
             if (!requestSuggestions) return;
             void vane
-              .suggestions(toHistory(saved.messages))
+              .suggestions(toHistory(saved.messages), signal)
               .then((suggestions) => {
-                if (generation !== view.current) return;
+                if (generation !== view.current || signal?.aborted) return;
                 setMessages((previous) =>
                   previous.map((message) =>
                     message.messageId === messageId
@@ -234,26 +238,31 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                 );
               })
               .catch((error) => {
-                if (generation === view.current)
+                if (generation === view.current && !signal?.aborted)
                   toast.error(
                     `Related questions unavailable: ${error.message}`,
                   );
               });
           })
           .catch((error) => {
-            if (generation === view.current) toast.error(error.message);
+            if (generation === view.current && !signal?.aborted) toast.error(error.message);
           });
       }
     };
 
   useEffect(() => {
     const routeId = /^\/c\/([A-Za-z0-9-]+)$/.exec(location.pathname)?.[1];
-    const clientChanged = vane !== loadedClient.current;
+    const previousClient = loadedClient.current;
+    const clientChanged = vane !== previousClient;
+    const sameWorkspace = vane.workspaceKey === previousClient.workspaceKey;
     loadedClient.current = vane;
-    if (clientChanged && !routeId) return;
-    const sameChat = routeId === chatIdRef.current && isMessagesLoaded;
+    if (clientChanged && sameWorkspace && !routeId) return;
+    const sameChat = sameWorkspace && routeId === chatIdRef.current && isMessagesLoaded;
     if (sameChat && !clientChanged) return;
     const generation = ++view.current;
+    viewController.current?.abort();
+    const controller = new AbortController();
+    viewController.current = controller;
     observer.current?.();
     observer.current = null;
     if (!sameChat) {
@@ -275,13 +284,24 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       setIsMessagesLoaded(true);
       return;
     }
+    if (
+      (vane.kind === 'guest' && !isGuestSampleChatId(routeId)) ||
+      (vane.kind !== 'guest' && isGuestSampleChatId(routeId))
+    ) {
+      const nextId = crypto.randomUUID();
+      chatIdRef.current = nextId;
+      setChatId(nextId);
+      setIsMessagesLoaded(true);
+      navigate('/', { replace: true });
+      return;
+    }
     chatIdRef.current = routeId;
     setChatId(routeId);
     if (!sameChat) setIsMessagesLoaded(false);
     void vane.chats
-      .get(routeId)
+      .get(routeId, controller.signal)
       .then(async (saved) => {
-        if (generation !== view.current) return;
+        if (generation !== view.current || controller.signal.aborted) return;
         const draft = sameChat && unconfirmed.current
           ? messagesRef.current.find((message) => message.backendId === unconfirmed.current)
           : undefined;
@@ -316,24 +336,25 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             pending.backendId,
             update(pending.messageId, generation),
           );
-          if (generation !== view.current) stop();
+          if (generation !== view.current || controller.signal.aborted) stop();
           else observer.current = stop;
         }
       })
       .catch((error) => {
-        if (generation === view.current) {
+        if (generation === view.current && !controller.signal.aborted) {
           if (sameChat) toast.error(error.message);
           else setErrorMessage(error.message);
           setLoading(false);
         }
       })
       .finally(() => {
-        if (generation === view.current) setIsMessagesLoaded(true);
+        if (generation === view.current && !controller.signal.aborted) setIsMessagesLoaded(true);
       });
   }, [location.pathname, vane]);
   useEffect(
     () => () => {
       view.current++;
+      viewController.current?.abort();
       observer.current?.();
     },
     [],
@@ -343,8 +364,18 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     query: string,
     messageId: string = crypto.randomUUID(),
     rewrite = false,
-  ) => {
-    if (disconnected || starting.current || loading || uploadingFiles || !query.trim()) return;
+  ): Promise<boolean> => {
+    if (disconnected || starting.current || loading || uploadingFiles || !query.trim()) {
+      return false;
+    }
+    if (vane.kind === 'guest') {
+      await requireNimiRuntime({
+        feature: 'Private research',
+        action: 'ai',
+        slotId: 'main',
+      });
+      return false;
+    }
     starting.current = true;
     const generation = view.current;
     const runId = crypto.randomUUID();
@@ -394,8 +425,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         unconfirmed.current = null;
         observer.current = stop;
       }
+      return true;
     } catch (error) {
-      if (generation !== view.current) return;
+      if (generation !== view.current) return false;
       const reason = error instanceof Error ? error.message : String(error);
       toast.error(reason);
       setLoading(false);
@@ -406,11 +438,20 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             : item,
         ),
       );
+      return true;
     } finally {
       if (generation === view.current) starting.current = false;
     }
   };
   const rewrite = (id: string) => {
+    if (vane.kind === 'guest') {
+      void requireNimiRuntime({
+        feature: 'Private research',
+        action: 'ai',
+        slotId: 'main',
+      });
+      return;
+    }
     const message = messagesRef.current.find((item) => item.messageId === id);
     if (message) void sendMessage(message.query, id, true);
   };

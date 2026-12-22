@@ -14,7 +14,7 @@
     "build:electron": "node scripts/build-electron.mjs",
     "build:electron:production": "node scripts/clean-electron-production.mjs && pnpm run typecheck && pnpm run build && pnpm run build:electron && node scripts/package-electron-production.mjs && node scripts/check-electron-package.cjs",
     "typecheck": "tsc --noEmit",
-    "test:app": "tsx --test src/lib/session.test.mjs src/lib/utils/splitText.test.mjs src/lib/agents/search/researcher/actions/registry.test.mjs src/nimi/llm.test.mjs src/components/MessageRenderer/citations.test.mjs src/components/MessageRenderer/export-text.test.mjs src/nimi/remote-provider.test.mjs src/nimi/remote-client.test.mjs src/nimi/document-selection.test.mjs",
+    "test:app": "tsx --test src/lib/session.test.mjs src/lib/utils/splitText.test.mjs src/lib/agents/search/researcher/actions/registry.test.mjs src/nimi/llm.test.mjs src/components/MessageRenderer/citations.test.mjs src/components/MessageRenderer/export-text.test.mjs src/nimi/remote-provider.test.mjs src/nimi/remote-client.test.mjs src/nimi/document-selection.test.mjs src/nimi/shell-context.test.mjs src/lib/uploads/citations-integrity.test.mjs",
     "check": "nimi-app check",
     "test": "nimi-app test",
     "app:build": "nimi-app build",
@@ -45,9 +45,9 @@
     "@capacitor/core": "8.6.0",
     "@capacitor/app": "8.1.2",
     "@capacitor/browser": "8.0.5",
-    "@nimiplatform/app-shell": "^0.26.0",
-    "@nimiplatform/sdk": "^0.26.0",
-    "@nimiplatform/kit": "^0.26.0"
+    "@nimiplatform/app-shell": "^0.27.0",
+    "@nimiplatform/sdk": "^0.27.0",
+    "@nimiplatform/kit": "^0.27.0"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",
@@ -69,7 +69,7 @@
     "autoprefixer": "^10.0.1",
     "axios": "^1.8.3",
     "clsx": "^2.1.0",
-    "electron": "45.7.0",
+    "electron": "45.8.2",
     "esbuild": "^0.28.2",
     "jspdf": "^4.2.1",
     "lightweight-charts": "^5.0.9",
@@ -91,8 +91,8 @@
     "vite": "^8.3.8",
     "yet-another-react-lightbox": "^3.17.2",
     "@capacitor/cli": "8.6.0",
-    "@nimiplatform/app-tools": "^0.17.0",
-    "@nimiplatform/nimi-coding": "0.7.1"
+    "@nimiplatform/app-tools": "^0.18.0",
+    "@nimiplatform/nimi-coding": "^0.7.1"
   },
   "optionalDependencies": {
     "@napi-rs/canvas": "^0.1.87"

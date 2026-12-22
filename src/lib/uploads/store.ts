@@ -14,9 +14,29 @@ class UploadStore {
       const file = await UploadManager.getFile(fileId);
       if (!spaceId || file.embeddingSpaceId !== spaceId) throw new Error(`${file.fileName} was indexed with a different embedding model. Clear the old attachments and upload them again to rebuild the index.`);
       for (const item of await UploadManager.getFileChunks(fileId)) {
-        records.push({ embedding: item.embedding, chunk: {
-          content: item.content, metadata: { fileId, fileName: file.fileName, title: file.fileName, url: `file_id://${fileId}` },
-        } });
+        const pageNumber =
+          typeof item.pageNumber === 'number' && Number.isInteger(item.pageNumber) && item.pageNumber > 0
+            ? item.pageNumber
+            : undefined;
+        const url = pageNumber
+          ? `file_id://${fileId}#page=${pageNumber}`
+          : `file_id://${fileId}`;
+        const title = pageNumber
+          ? `${file.fileName} (p. ${pageNumber})`
+          : file.fileName;
+        records.push({
+          embedding: item.embedding,
+          chunk: {
+            content: item.content,
+            metadata: {
+              fileId,
+              fileName: file.fileName,
+              title,
+              url,
+              ...(pageNumber !== undefined ? { pageNumber } : {}),
+            },
+          },
+        });
       }
     }
     const scores = new Map<number, number>();

@@ -9,13 +9,28 @@ import {
 import { File } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { Chunk } from '@/lib/types';
+import {
+  isNavigableSourceUrl,
+  sourcePageNumber,
+} from './MessageRenderer/citations';
+
+const sourceCaption = (source: Chunk, isGuest = false) => {
+  if (source.metadata.url.startsWith('file_id://')) {
+    const page = sourcePageNumber(source.metadata);
+    const kindLabel = isGuest ? 'Public Reference' : 'Uploaded File';
+    return page ? `${kindLabel} · p. ${page}` : kindLabel;
+  }
+  return source.metadata.url.replace(/.+\/\/|www.|\..+/g, '');
+};
 
 const MessageSources = ({
   sources,
   onOpenFile,
+  isGuest = false,
 }: {
   sources: Chunk[];
-  onOpenFile: (url: string) => void;
+  onOpenFile: (url: string, index?: number) => void;
+  isGuest?: boolean;
 }) => {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
@@ -35,12 +50,17 @@ const MessageSources = ({
         <a
           className="bg-light-100 hover:bg-light-200 dark:bg-dark-100 dark:hover:bg-dark-200 transition duration-200 rounded-lg p-3 flex flex-col space-y-2 font-medium"
           key={i}
-          href={source.metadata.url}
+          href={isNavigableSourceUrl(source.metadata.url) ? source.metadata.url : undefined}
           target="_blank"
+          rel="noopener noreferrer"
           onClick={(event) => {
+            if (!isNavigableSourceUrl(source.metadata.url)) {
+              event.preventDefault();
+              return;
+            }
             if (source.metadata.url.startsWith('file_id://')) {
               event.preventDefault();
-              onOpenFile(source.metadata.url);
+              onOpenFile(source.metadata.url, i);
             }
           }}
         >
@@ -63,9 +83,7 @@ const MessageSources = ({
                 />
               )}
               <p className="text-xs text-black/50 dark:text-white/50 overflow-hidden whitespace-nowrap text-ellipsis">
-                {source.metadata.url.includes('file_id://')
-                  ? 'Uploaded File'
-                  : source.metadata.url.replace(/.+\/\/|www.|\..+/g, '')}
+                {sourceCaption(source, isGuest)}
               </p>
             </div>
             <div className="flex flex-row items-center space-x-1 text-black/50 dark:text-white/50 text-xs">
@@ -128,13 +146,18 @@ const MessageSources = ({
                       <a
                         className="bg-light-secondary hover:bg-light-200 dark:bg-dark-secondary dark:hover:bg-dark-200 border border-light-200 dark:border-dark-200 transition duration-200 rounded-lg p-3 flex flex-col space-y-2 font-medium"
                         key={i}
-                        href={source.metadata.url}
+                        href={isNavigableSourceUrl(source.metadata.url) ? source.metadata.url : undefined}
                         target="_blank"
+                        rel="noopener noreferrer"
                         onClick={(event) => {
+                          if (!isNavigableSourceUrl(source.metadata.url)) {
+                            event.preventDefault();
+                            return;
+                          }
                           if (source.metadata.url.startsWith('file_id://')) {
                             event.preventDefault();
                             closeModal();
-                            onOpenFile(source.metadata.url);
+                            onOpenFile(source.metadata.url, i);
                           }
                         }}
                       >
@@ -157,10 +180,7 @@ const MessageSources = ({
                               />
                             )}
                             <p className="text-xs text-black/50 dark:text-white/50 overflow-hidden whitespace-nowrap text-ellipsis">
-                              {source.metadata.url.replace(
-                                /.+\/\/|www.|\..+/g,
-                                '',
-                              )}
+                              {sourceCaption(source, isGuest)}
                             </p>
                           </div>
                           <div className="flex flex-row items-center space-x-1 text-black/50 dark:text-white/50 text-xs">

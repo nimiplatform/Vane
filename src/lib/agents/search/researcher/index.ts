@@ -194,26 +194,19 @@ class Researcher {
       .filter((a) => a.type === 'search_results')
       .flatMap((a) => a.results);
 
-    const seenUrls = new Map<string, number>();
+    const seenUrls = new Map<string, (typeof searchResults)[number]>();
+    const filteredSearchResults: typeof searchResults = [];
 
-    const filteredSearchResults = searchResults
-      .map((result, index) => {
-        if (result.metadata.url && !seenUrls.has(result.metadata.url)) {
-          seenUrls.set(result.metadata.url, index);
-          return result;
-        } else if (result.metadata.url && seenUrls.has(result.metadata.url)) {
-          const existingIndex = seenUrls.get(result.metadata.url)!;
-
-          const existingResult = searchResults[existingIndex];
-
-          existingResult.content += `\n\n${result.content}`;
-
-          return undefined;
-        }
-
-        return result;
-      })
-      .filter((r) => r !== undefined);
+    for (const result of searchResults) {
+      if (result.metadata.url && seenUrls.has(result.metadata.url)) {
+        const existingResult = seenUrls.get(result.metadata.url)!;
+        existingResult.content += `\n\n${result.content}`;
+      } else {
+        const cloned = { ...result, metadata: { ...result.metadata } };
+        if (result.metadata.url) seenUrls.set(result.metadata.url, cloned);
+        filteredSearchResults.push(cloned);
+      }
+    }
 
     session.emitBlock({
       id: crypto.randomUUID(),
